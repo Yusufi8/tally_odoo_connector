@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Extend partner form with Tally tab -->
+    <record id="res_partner_form_tally" model="ir.ui.view">
+        <field name="name">res.partner.form.tally</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_form"/>
+        <field name="arch" type="xml">
+            <notebook position="inside">
+                <page string="Tally Integration" name="tally_integration">
+                    <group>
+                        <group string="Sync Settings">
+                            <field name="tally_sync_enabled"/>
+                            <field name="tally_ledger_name" placeholder="Leave blank to use partner name"/>
+                            <field name="tally_ledger_group" placeholder="Leave blank for default group"/>
+                        </group>
+                        <group string="Sync Status">
+                            <field name="tally_sync_status"/>
+                            <field name="tally_last_synced"/>
+                            <field name="tally_sync_message"/>
+                        </group>
+                    </group>
+                    <div class="o_row mt-2">
+                        <button name="action_sync_to_tally" type="object"
+                                string="Sync to Tally Now" class="btn btn-primary"
+                                attrs="{'invisible': [('tally_sync_enabled', '=', False)]}"/>
+                    </div>
+                </page>
+            </notebook>
+        </field>
+    </record>
+
+    <!-- Action: Vendors needing sync -->
+    <record id="action_vendors_tally_sync" model="ir.actions.act_window">
+        <field name="name">Vendors — Tally Sync</field>
+        <field name="res_model">res.partner</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('supplier_rank', '>', 0)]</field>
+        <field name="context">{'default_supplier_rank': 1}</field>
+    </record>
+
+    <record id="action_customers_tally_sync" model="ir.actions.act_window">
+        <field name="name">Customers — Tally Sync</field>
+        <field name="res_model">res.partner</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('customer_rank', '>', 0)]</field>
+    </record>
+</odoo>

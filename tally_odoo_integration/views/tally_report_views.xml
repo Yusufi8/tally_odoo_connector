@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Tally Report List -->
+    <record id="tally_report_list_view" model="ir.ui.view">
+        <field name="name">tally.report.list</field>
+        <field name="model">tally.report</field>
+        <field name="arch" type="xml">
+            <list string="Tally Reports"
+                  decoration-success="state == 'fetched'"
+                  decoration-danger="state == 'error'">
+                <field name="display_name"/>
+                <field name="report_type"/>
+                <field name="config_id"/>
+                <field name="from_date"/>
+                <field name="to_date"/>
+                <field name="ledger_name"/>
+                <field name="fetch_date"/>
+                <field name="state"/>
+                <field name="total_debit"/>
+                <field name="total_credit"/>
+            </list>
+        </field>
+    </record>
+
+    <!-- Tally Report Form -->
+    <record id="tally_report_form_view" model="ir.ui.view">
+        <field name="name">tally.report.form</field>
+        <field name="model">tally.report</field>
+        <field name="arch" type="xml">
+            <form string="Tally Report">
+                <header>
+                    <button name="action_fetch_from_tally" type="object"
+                            string="Fetch / Refresh from Tally" class="btn-primary"
+                            icon="fa-download"/>
+                    <field name="state" widget="statusbar"
+                           statusbar_visible="draft,fetched,error"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <h1><field name="display_name" readonly="1"/></h1>
+                    </div>
+                    <group>
+                        <group string="Report Parameters">
+                            <field name="config_id"/>
+                            <field name="report_type"/>
+                            <field name="from_date"
+                                   attrs="{'required': [('report_type', 'in', ['trial_balance', 'ledger'])],
+                                           'invisible': [('report_type', '=', 'balance_sheet')]}"/>
+                            <field name="to_date"/>
+                            <field name="ledger_name"
+                                   attrs="{'required': [('report_type', '=', 'ledger')],
+                                           'invisible': [('report_type', '!=', 'ledger')]}"/>
+                        </group>
+                        <group string="Summary">
+                            <field name="fetch_date"/>
+                            <field name="total_debit" widget="monetary"/>
+                            <field name="total_credit" widget="monetary"/>
+                            <field name="error_message"
+                                   attrs="{'invisible': [('state', '!=', 'error')]}"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Report Data">
+                            <field name="line_ids">
+                                <list editable="false">
+                                    <field name="date" optional="show"
+                                           attrs="{'column_invisible': [('parent.report_type', 'not in', ['ledger', 'journal'])]}"/>
+                                    <field name="voucher_number" optional="show"
+                                           attrs="{'column_invisible': [('parent.report_type', 'not in', ['ledger', 'journal'])]}"/>
+                                    <field name="voucher_type" optional="show"
+                                           attrs="{'column_invisible': [('parent.report_type', 'not in', ['ledger', 'journal'])]}"/>
+                                    <field name="name" string="Account / Description"/>
+                                    <field name="account_group" optional="hide"/>
+                                    <field name="debit"/>
+                                    <field name="credit"/>
+                                    <field name="balance"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Raw XML" groups="base.group_no_one">
+                            <field name="raw_xml" readonly="1" widget="text"/>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <!-- Actions -->
+    <record id="action_tally_report" model="ir.actions.act_window">
+        <field name="name">Tally Reports</field>
+        <field name="res_model">tally.report</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Fetch your first Tally report</p>
+            <p>Use the <b>Fetch Report</b> wizard or create a new report record to import Balance Sheet,
+            Trial Balance, or Ledger Statements from Tally.</p>
+        </field>
+    </record>
+
+    <record id="action_tally_trial_balance" model="ir.actions.act_window">
+        <field name="name">Trial Balance from Tally</field>
+        <field name="res_model">tally.report</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('report_type', '=', 'trial_balance')]</field>
+        <field name="context">{'default_report_type': 'trial_balance'}</field>
+    </record>
+
+    <record id="action_tally_balance_sheet" model="ir.actions.act_window">
+        <field name="name">Balance Sheet from Tally</field>
+        <field name="res_model">tally.report</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('report_type', '=', 'balance_sheet')]</field>
+        <field name="context">{'default_report_type': 'balance_sheet'}</field>
+    </record>
+
+    <record id="action_tally_ledger" model="ir.actions.act_window">
+        <field name="name">Ledger Statements from Tally</field>
+        <field name="res_model">tally.report</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('report_type', '=', 'ledger')]</field>
+        <field name="context">{'default_report_type': 'ledger'}</field>
+    </record>
+</odoo>

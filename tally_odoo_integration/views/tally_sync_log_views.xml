@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Sync Log List -->
+    <record id="tally_sync_log_list_view" model="ir.ui.view">
+        <field name="name">tally.sync.log.list</field>
+        <field name="model">tally.sync.log</field>
+        <field name="arch" type="xml">
+            <list string="Tally Sync Logs"
+                  decoration-success="state == 'success'"
+                  decoration-warning="state == 'partial'"
+                  decoration-danger="state == 'failed'"
+                  decoration-muted="state == 'running'">
+                <field name="create_date" string="Date"/>
+                <field name="config_id"/>
+                <field name="sync_type"/>
+                <field name="state"/>
+                <field name="records_total"/>
+                <field name="records_success"/>
+                <field name="records_failed"/>
+                <field name="duration" string="Duration (s)"/>
+            </list>
+        </field>
+    </record>
+
+    <!-- Sync Log Form -->
+    <record id="tally_sync_log_form_view" model="ir.ui.view">
+        <field name="name">tally.sync.log.form</field>
+        <field name="model">tally.sync.log</field>
+        <field name="arch" type="xml">
+            <form string="Sync Log" create="false" edit="false">
+                <sheet>
+                    <group>
+                        <group string="Sync Info">
+                            <field name="config_id"/>
+                            <field name="sync_type"/>
+                            <field name="state"/>
+                            <field name="started_at"/>
+                            <field name="finished_at"/>
+                            <field name="duration"/>
+                        </group>
+                        <group string="Results">
+                            <field name="records_total"/>
+                            <field name="records_success"/>
+                            <field name="records_failed"/>
+                        </group>
+                    </group>
+                    <group string="Error Details" attrs="{'invisible': [('error_message', '=', False)]}">
+                        <field name="error_message" nolabel="1"/>
+                    </group>
+                    <notebook>
+                        <page string="Detail Lines">
+                            <field name="line_ids">
+                                <list decoration-success="state == 'success'"
+                                      decoration-danger="state == 'failed'"
+                                      decoration-muted="state == 'skipped'">
+                                    <field name="record_model"/>
+                                    <field name="record_name"/>
+                                    <field name="state"/>
+                                    <field name="message"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <!-- Action -->
+    <record id="action_tally_sync_log" model="ir.actions.act_window">
+        <field name="name">Tally Sync Logs</field>
+        <field name="res_model">tally.sync.log</field>
+        <field name="view_mode">list,form</field>
+    </record>
+</odoo>

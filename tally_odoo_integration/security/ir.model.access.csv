@@ -1,0 +1,12 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_tally_config_user,tally.config user,model_tally_config,tally_odoo_integration.group_tally_user,1,0,0,0
+access_tally_config_manager,tally.config manager,model_tally_config,tally_odoo_integration.group_tally_manager,1,1,1,1
+access_tally_sync_log_user,tally.sync.log user,model_tally_sync_log,tally_odoo_integration.group_tally_user,1,0,0,0
+access_tally_sync_log_manager,tally.sync.log manager,model_tally_sync_log,tally_odoo_integration.group_tally_manager,1,1,1,1
+access_tally_sync_log_line_user,tally.sync.log.line user,model_tally_sync_log_line,tally_odoo_integration.group_tally_user,1,0,0,0
+access_tally_sync_log_line_manager,tally.sync.log.line manager,model_tally_sync_log_line,tally_odoo_integration.group_tally_manager,1,1,1,1
+access_tally_report_user,tally.report user,model_tally_report,tally_odoo_integration.group_tally_user,1,0,0,0
+access_tally_report_manager,tally.report manager,model_tally_report,tally_odoo_integration.group_tally_manager,1,1,1,1
+access_tally_report_line_user,tally.report.line user,model_tally_report_line,tally_odoo_integration.group_tally_user,1,0,0,0
+access_tally_report_line_manager,tally.report.line manager,model_tally_report_line,tally_odoo_integration.group_tally_manager,1,1,1,1
+access_tally_sync_wizard_user,tally.sync.wizard user,model_tally_sync_wizard,tally_odoo_integration.group_tally_user,1,1,1,1

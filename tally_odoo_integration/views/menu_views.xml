@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- ================================================================
+         ROOT MENU — Tally Integration
+         ================================================================ -->
+    <menuitem id="menu_tally_root"
+              name="Tally Integration"
+              sequence="85"
+              web_icon="tally_odoo_integration,static/description/icon.png"
+              groups="tally_odoo_integration.group_tally_user"/>
+
+    <!-- ================================================================
+         SYNC MENU
+         ================================================================ -->
+    <menuitem id="menu_tally_sync"
+              name="Sync"
+              parent="menu_tally_root"
+              sequence="10"/>
+
+    <menuitem id="menu_tally_sync_wizard"
+              name="Run Sync Wizard"
+              parent="menu_tally_sync"
+              action="action_tally_sync_wizard"
+              sequence="10"/>
+
+    <menuitem id="menu_tally_sync_logs"
+              name="Sync Logs"
+              parent="menu_tally_sync"
+              action="action_tally_sync_log"
+              sequence="20"/>
+
+    <!-- ================================================================
+         PARTNERS MENU
+         ================================================================ -->
+    <menuitem id="menu_tally_partners"
+              name="Parties"
+              parent="menu_tally_root"
+              sequence="20"/>
+
+    <menuitem id="menu_tally_vendors"
+              name="Vendors"
+              parent="menu_tally_partners"
+              action="action_vendors_tally_sync"
+              sequence="10"/>
+
+    <menuitem id="menu_tally_customers"
+              name="Customers"
+              parent="menu_tally_partners"
+              action="action_customers_tally_sync"
+              sequence="20"/>
+
+    <!-- ================================================================
+         REPORTS FROM TALLY
+         ================================================================ -->
+    <menuitem id="menu_tally_reports"
+              name="Tally Reports"
+              parent="menu_tally_root"
+              sequence="30"/>
+
+    <menuitem id="menu_tally_trial_balance"
+              name="Trial Balance"
+              parent="menu_tally_reports"
+              action="action_tally_trial_balance"
+              sequence="10"/>
+
+    <menuitem id="menu_tally_balance_sheet"
+              name="Balance Sheet"
+              parent="menu_tally_reports"
+              action="action_tally_balance_sheet"
+              sequence="20"/>
+
+    <menuitem id="menu_tally_ledger"
+              name="Ledger Statements"
+              parent="menu_tally_reports"
+              action="action_tally_ledger"
+              sequence="30"/>
+
+    <menuitem id="menu_tally_all_reports"
+              name="All Reports"
+              parent="menu_tally_reports"
+              action="action_tally_report"
+              sequence="40"/>
+
+    <!-- ================================================================
+         CONFIGURATION MENU
+         ================================================================ -->
+    <menuitem id="menu_tally_config_root"
+              name="Configuration"
+              parent="menu_tally_root"
+              sequence="99"
+              groups="tally_odoo_integration.group_tally_manager"/>
+
+    <menuitem id="menu_tally_config"
+              name="Tally Servers"
+              parent="menu_tally_config_root"
+              action="action_tally_config"
+              sequence="10"/>
+</odoo>

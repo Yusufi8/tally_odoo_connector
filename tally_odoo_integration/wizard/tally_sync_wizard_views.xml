@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Sync Wizard Form View -->
+    <record id="tally_sync_wizard_form_view" model="ir.ui.view">
+        <field name="name">tally.sync.wizard.form</field>
+        <field name="model">tally.sync.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Tally Sync Wizard">
+                <group string="Tally Sync Operation">
+                    <field name="config_id"/>
+                    <field name="operation"/>
+                </group>
+
+                <!-- Push operation filters -->
+                <group string="Filters"
+                       attrs="{'invisible': [('operation', 'in',
+                               ['fetch_trial_balance','fetch_balance_sheet','fetch_ledger'])]}">
+                    <group>
+                        <field name="only_unsynced"/>
+                        <field name="include_draft"
+                               attrs="{'invisible': [('operation', 'not in', ['push_po','push_so','push_all'])]}"/>
+                    </group>
+                    <group>
+                        <field name="date_from"
+                               attrs="{'invisible': [('operation', 'in', ['push_vendors','push_customers','push_all_partners'])]}"/>
+                        <field name="date_to"
+                               attrs="{'invisible': [('operation', 'in', ['push_vendors','push_customers','push_all_partners'])]}"/>
+                    </group>
+                </group>
+
+                <!-- Fetch report parameters -->
+                <group string="Report Parameters"
+                       attrs="{'invisible': [('operation', 'not in',
+                               ['fetch_trial_balance','fetch_balance_sheet','fetch_ledger'])]}">
+                    <field name="date_from"
+                           attrs="{'required': [('operation', 'in', ['fetch_trial_balance','fetch_ledger'])],
+                                   'invisible': [('operation', '=', 'fetch_balance_sheet')]}"/>
+                    <field name="date_to"/>
+                    <field name="ledger_name"
+                           attrs="{'required': [('operation', '=', 'fetch_ledger')],
+                                   'invisible': [('operation', '!=', 'fetch_ledger')]}"/>
+                </group>
+
+                <footer>
+                    <button name="action_execute" type="object"
+                            string="Execute" class="btn-primary"/>
+                    <button string="Cancel" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <!-- Action to open wizard -->
+    <record id="action_tally_sync_wizard" model="ir.actions.act_window">
+        <field name="name">Tally Sync Wizard</field>
+        <field name="res_model">tally.sync.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+</odoo>
