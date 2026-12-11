@@ -28,8 +28,8 @@ class TiTallyLedger(models.Model):
                                  domain="[('parent_id', '=', False), '|', ('company_id', '=', False), "
                                         "('company_id', '=', company_id)]")
     partner_vat = fields.Char(related='partner_id.vat', string='GSTIN (Odoo)')
-    match_method = fields.Selection([('gstin', 'Same GSTIN'), ('name', 'Same name'), ('manual', 'Chosen by hand')],
-                                    string='Matched By')
+    match_method = fields.Selection([('gstin', 'Same GSTIN'), ('name', 'Same name'), ('manual', 'Chosen by hand'),
+                                     ('sent', 'Sent from Odoo')], string='Matched By')
     match_state = fields.Selection([('linked', 'Linked'), ('to_confirm', 'To confirm'), ('none', 'No match')],
                                    string='Match', default='none', required=True, index=True)
     differs = fields.Char(string='Differences', compute='_compute_differs')
@@ -152,6 +152,17 @@ class TiTallyLedger(models.Model):
             return False
         self.with_context(ti_tally_auto=True).write(vals)
         return True
+
+    @api.model
+    def _ti_link_sent(self, conn, name, partner):
+        """A ledger Odoo created in Tally: on the match list, linked to its partner."""
+        ledger = self.search([('connection_id', '=', conn.id), ('name', '=', name)], limit=1)
+        vals = {'partner_id': partner.id, 'match_method': 'sent', 'match_state': 'linked', 'role': 'creditor',
+                'gstin': (partner.vat or '').upper().replace(' ', ''), 'state_name': partner.state_id.name or False}
+        if ledger:
+            ledger.with_context(ti_tally_auto=True).write(vals)
+        else:
+            self.with_context(ti_tally_auto=True).create(dict(vals, connection_id=conn.id, name=name))
 
     @api.model
     def _ti_find(self, conn, name):

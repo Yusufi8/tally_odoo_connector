@@ -54,6 +54,7 @@ class TestTallyRead(TransactionCase):
         cls.fake.add_ledger(COMPANY, 'M/s. TI Tally Bearings')
         cls.fake.add_ledger(COMPANY, 'Tamil Nadu Electricity Board')
         cls.fake.add_ledger(COMPANY, 'TI Tally Customer', parent='Sundry Debtors')
+        cls.fake.add_unit(COMPANY, 'Nos')
 
     def setUp(self):
         super().setUp()

@@ -56,6 +56,9 @@
                         <button name="action_open_masters" type="object" class="oe_stat_button" icon="fa-list">
                             <field name="master_count" widget="statinfo" string="Tally Lists"/>
                         </button>
+                        <button name="action_open_outbox" type="object" class="oe_stat_button" icon="fa-upload">
+                            <field name="outbox_waiting_count" widget="statinfo" string="Waiting to Send"/>
+                        </button>
                         <button name="action_open_jobs" type="object" class="oe_stat_button" icon="fa-exchange">
                             <field name="job_failed_count" widget="statinfo" string="Failed Requests"/>
                         </button>
@@ -94,6 +97,16 @@
                                 <field name="hour_to" widget="float_time"/>
                             </div>
                             <field name="amount_tolerance"/>
+                        </group>
+                        <group string="Sending to Tally (orders and receipts)">
+                            <field name="send_orders"/>
+                            <field name="approve_before_send" attrs="{'invisible': [('send_orders', '=', False)]}"/>
+                            <field name="send_from" attrs="{'invisible': [('send_orders', '=', False)]}"/>
+                            <field name="purchase_ledger" attrs="{'invisible': [('send_orders', '=', False)]}"/>
+                            <field name="godown" attrs="{'invisible': [('send_orders', '=', False)]}"/>
+                            <field name="vendor_group" attrs="{'invisible': [('send_orders', '=', False)]}"/>
+                            <field name="edu_first_day" attrs="{'invisible': ['|', ('send_orders', '=', False), ('tally_kind', '!=', 'test')]}"/>
+                            <field name="outbox_refused_count" attrs="{'invisible': [('outbox_refused_count', '=', 0)]}"/>
                         </group>
                         <group string="Where reading stands">
                             <field name="tally_books_from"/>

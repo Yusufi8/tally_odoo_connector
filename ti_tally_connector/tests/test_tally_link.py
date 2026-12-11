@@ -30,10 +30,10 @@ class TestTallyLink(TransactionCase):
         super().setUpClass()
         company = cls.env.company
         Users = cls.env['res.users'].with_context(no_reset_password=True)
-        cls.link_user = Users.create({'name': 'Tally Link', 'login': 'ti_tally_link_test',
+        cls.link_user = Users.create({'name': 'TI Tally Link Helper', 'login': 'ti_tally_link_test',
                                       'company_id': company.id, 'company_ids': [(6, 0, company.ids)],
                                       'groups_id': [(6, 0, [cls.env.ref('ti_tally_connector.group_tally_link').id])]})
-        cls.other = Users.create({'name': 'Someone', 'login': 'ti_tally_someone', 'company_id': company.id,
+        cls.other = Users.create({'name': 'TI Tally Someone', 'login': 'ti_tally_someone', 'company_id': company.id,
                                   'company_ids': [(6, 0, company.ids)],
                                   'groups_id': [(6, 0, [cls.env.ref('base.group_user').id])]})
         cls.env['ti.tally.connection'].with_context(active_test=False).search(

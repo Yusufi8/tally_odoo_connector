@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="ti_tally_outbox_tree" model="ir.ui.view">
+        <field name="name">ti.tally.outbox.tree</field>
+        <field name="model">ti.tally.outbox</field>
+        <field name="arch" type="xml">
+            <tree string="To Tally" create="0" delete="0" decoration-warning="state == 'waiting'"
+                  decoration-danger="state == 'refused'" decoration-muted="state in ('done', 'cancelled')">
+                <header>
+                    <button name="action_approve" type="object" string="Approve and send" class="btn-primary"/>
+                    <button name="action_send_again" type="object" string="Send again"/>
+                    <button name="action_do_not_send" type="object" string="Do not send"/>
+                </header>
+                <field name="create_date" string="Queued"/>
+                <field name="kind"/>
+                <field name="action"/>
+                <field name="name"/>
+                <field name="document" optional="show"/>
+                <field name="state" widget="badge" decoration-warning="state == 'waiting'" decoration-info="state in ('ready', 'sent')"
+                       decoration-success="state == 'done'" decoration-danger="state == 'refused'"/>
+                <field name="tally_name" optional="show"/>
+                <field name="error" optional="show"/>
+                <field name="approved_by" optional="hide"/>
+                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="ti_tally_outbox_form" model="ir.ui.view">
+        <field name="name">ti.tally.outbox.form</field>
+        <field name="model">ti.tally.outbox</field>
+        <field name="arch" type="xml">
+            <form string="To Tally" create="0" delete="0" edit="0">
+                <header>
+                    <button name="action_approve" type="object" string="Approve and send" class="btn-primary"
+                            attrs="{'invisible': [('state', '!=', 'waiting')]}"/>
+                    <button name="action_send_again" type="object" string="Send again"
+                            attrs="{'invisible': [('state', '!=', 'refused')]}"/>
+                    <button name="action_do_not_send" type="object" string="Do not send"
+                            attrs="{'invisible': [('state', 'not in', ('waiting', 'ready', 'refused'))]}"/>
+                    <field name="state" widget="statusbar" statusbar_visible="waiting,ready,sent,done"/>
+                </header>
+                <sheet>
+                    <div class="alert alert-danger" role="alert" attrs="{'invisible': [('state', '!=', 'refused')]}">
+                        <strong>Tally's reason: </strong><field name="error" nolabel="1"/>
+                        <div attrs="{'invisible': [('hint', '=', False)]}"><field name="hint" nolabel="1"/></div>
+                    </div>
+                    <div class="oe_title"><h1><field name="name"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="kind"/>
+                            <field name="action"/>
+                            <field name="document"/>
+                            <field name="purchase_id"/>
+                            <field name="depends_on_ids" widget="many2many_tags"/>
+                        </group>
+                        <group>
+                            <field name="tally_name"/>
+                            <field name="approved_by"/>
+                            <field name="approved_on"/>
+                            <field name="done_on"/>
+                            <field name="attempts"/>
+                            <field name="job_id"/>
+                        </group>
+                    </group>
+                    <field name="request_xml" groups="base.group_no_one"/>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="ti_tally_outbox_search" model="ir.ui.view">
+        <field name="name">ti.tally.outbox.search</field>
+        <field name="model">ti.tally.outbox</field>
+        <field name="arch" type="xml">
+            <search string="To Tally">
+                <field name="name"/>
+                <field name="document"/>
+                <field name="purchase_id"/>
+                <filter name="waiting" string="Waiting for accounts" domain="[('state', '=', 'waiting')]"/>
+                <filter name="refused" string="Refused by Tally" domain="[('state', '=', 'refused')]"/>
+                <filter name="open" string="Not in Tally yet" domain="[('state', 'in', ('waiting', 'ready', 'sent', 'refused'))]"/>
+                <filter name="done" string="In Tally" domain="[('state', '=', 'done')]"/>
+                <separator/>
+                <filter name="orders" string="Orders and receipts" domain="[('kind', 'in', ('purchase_order', 'receipt_note'))]"/>
+                <filter name="masters" string="Vendors, units, items" domain="[('kind', 'in', ('ledger', 'unit', 'stock_item'))]"/>
+                <group expand="0" string="Group By">
+                    <filter name="group_document" string="Order" context="{'group_by': 'document'}"/>
+                    <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_ti_tally_outbox" model="ir.actions.act_window">
+        <field name="name">To Tally</field>
+        <field name="res_model">ti.tally.outbox</field>
+        <field name="view_mode">tree,form</field>
+        <field name="context">{'search_default_open': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Nothing waiting to go to Tally</p>
+            <p>Approved purchase orders and their receipts appear here, with the vendors, units and items Tally does not
+                have yet. Accounts approve them; Odoo sends them and shows Tally's answer.</p>
+        </field>
+    </record>
+
+    <record id="purchase_order_form_to_tally" model="ir.ui.view">
+        <field name="name">purchase.order.form.ti.to.tally</field>
+        <field name="model">purchase.order</field>
+        <field name="inherit_id" ref="purchase.purchase_order_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="action_ti_send_to_tally" type="object" string="Send to Tally"
+                        groups="ti_tally_connector.group_tally_user,purchase.group_purchase_manager"
+                        attrs="{'invisible': [('state', 'in', ('draft', 'sent', 'to approve', 'cancel'))]}"/>
+            </xpath>
+            <xpath expr="//field[@name='partner_ref']" position="after">
+                <field name="ti_tally_status" attrs="{'invisible': [('ti_tally_status', '=', False)]}"/>
+                <field name="ti_tally_number" invisible="1"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

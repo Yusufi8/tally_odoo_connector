@@ -14,6 +14,8 @@ JOB_KINDS = [
     ('voucher_ids', 'Check for deleted vouchers'),
     ('ledgers', 'Read vendors and customers'),
     ('master', 'Read a Tally list'),
+    ('import', 'Send to Tally'),
+    ('lookup', 'Read back from Tally'),
 ]
 
 
@@ -68,6 +70,14 @@ class TiTallyJob(models.Model):
                 result = getattr(self, '_ti_process_%s' % self.kind)(root)
         except tx.TallyError as exc:
             message = str(exc)
+            if self.kind == 'import':       # Tally refused what Odoo sent: the entry says why, the link is fine
+                outbox = self.env['ti.tally.outbox'].sudo().browse((self.params or {}).get('outbox_id')).exists()
+                reason = message.replace('Tally refused the request: ', '')
+                outbox._ti_refused(reason)
+                self.write({'state': 'failed', 'error': reason, 'done_at': fields.Datetime.now(),
+                            'reply_size': len(reply or '')})
+                conn.write({'last_tally_ok': fields.Datetime.now()})
+                return False
             wrong_company = 'svcurrentcompany' in message.lower()
             conn.write({'link_state': 'wrong_company' if wrong_company else 'error', 'last_message': message})
             self.write({'state': 'failed', 'error': message, 'done_at': fields.Datetime.now(),
@@ -167,7 +177,9 @@ class TiTallyJob(models.Model):
         for voucher in gone:
             voucher._ti_remove(_('Deleted in Tally'))
         known = {v.guid: v.alter_id for v in Voucher.search([('connection_id', '=', conn.id)])}
-        missing = [alter for guid, alter in in_tally.items() if known.get(guid, -1) < alter]
+        # missed: changes the watch has passed (up to what Odoo read) yet Odoo does not have; newer ones are on their way
+        missing = [alter for guid, alter in in_tally.items()
+                   if known.get(guid, -1) < alter and alter <= conn.vch_alter_id]
         if missing:
             date_from, date_to = conn._ti_read_period()
             low, high = min(missing) - 1, max(missing)
@@ -192,3 +204,37 @@ class TiTallyJob(models.Model):
         object_type = tx.MASTER_REQUESTS[kind][0]
         rows = [tx.read_master(el) for el in tx.collection_objects(root, object_type)]
         return self.env['ti.tally.master'].sudo()._ti_take(conn, kind, rows)
+
+    def _ti_process_import(self, root):
+        """Tally's answer to what Odoo sent: saved (created or altered) or not."""
+        outbox = self.env['ti.tally.outbox'].sudo().browse((self.params or {}).get('outbox_id')).exists()
+        result = tx.read_import_result(root)
+        if result['created'] + result['altered'] + result['cancelled'] >= 1:
+            outbox._ti_accepted(result)
+            self.connection_id._ti_dispatch_outbox()      # what waited for it may go now
+            return _('Saved in Tally (created %(c)s, altered %(a)s)', c=result['created'], a=result['altered'])
+        reason = _('Tally did not save it (%(e)s errors, %(x)s exceptions) and gave no reason.',
+                   e=result['errors'], x=result['exceptions'])
+        outbox._ti_refused(reason)
+        return reason
+
+    def _ti_process_lookup(self, root):
+        """The voucher Odoo just created, read back: its Tally ID and number go on the link, and an order Tally
+        numbered gets that number as its PO No. (TIPL)."""
+        conn = self.connection_id
+        outbox = self.env['ti.tally.outbox'].sudo().browse((self.params or {}).get('outbox_id')).exists()
+        found = tx.collection_objects(root, 'VOUCHER')
+        if not outbox or not found:
+            return _('Not found in Tally')
+        el = found[0]
+        number, guid = tx.text(el, 'VOUCHERNUMBER'), tx.text(el, 'GUID')
+        record = outbox._ti_record()
+        self.env['ti.tally.link'].sudo()._ti_set(conn, outbox.kind, record, tally_name=number, tally_guid=guid,
+                                                 tally_master_id=tx.to_int(tx.text(el, 'MASTERID')),
+                                                 tally_date=tx.to_date(tx.text(el, 'DATE')))
+        outbox.tally_name = number
+        if outbox.kind == 'purchase_order' and number and not record.partner_ref:
+            record.with_context(ti_tally_import=True).partner_ref = number
+            record.message_post(body=_('Tally numbered this order %s (PO No. (TIPL)).', number))
+        conn._ti_dispatch_outbox()          # its Receipt Notes may go now
+        return _('%(what)s is No. %(no)s in Tally', what=record.display_name, no=number)

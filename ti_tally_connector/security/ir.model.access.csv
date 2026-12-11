@@ -15,3 +15,9 @@ access_ti_purchase_bill_payment_purchase,ti.purchase.bill.payment purchase,model
 access_ti_purchase_bill_payment_billing,ti.purchase.bill.payment billing,model_ti_purchase_bill_payment,account.group_account_invoice,1,0,0,0
 access_ti_purchase_bill_payment_tally,ti.purchase.bill.payment tally,model_ti_purchase_bill_payment,group_tally_user,1,0,0,0
 access_ti_purchase_bill_payment_manager,ti.purchase.bill.payment manager,model_ti_purchase_bill_payment,group_tally_manager,1,1,1,1
+access_ti_tally_outbox_user,ti.tally.outbox user,model_ti_tally_outbox,group_tally_user,1,1,0,0
+access_ti_tally_outbox_manager,ti.tally.outbox manager,model_ti_tally_outbox,group_tally_manager,1,1,1,1
+access_ti_tally_outbox_purchase,ti.tally.outbox purchase,model_ti_tally_outbox,purchase.group_purchase_user,1,0,0,0
+access_ti_tally_link_user,ti.tally.link user,model_ti_tally_link,group_tally_user,1,0,0,0
+access_ti_tally_link_manager,ti.tally.link manager,model_ti_tally_link,group_tally_manager,1,1,1,1
+access_ti_tally_link_purchase,ti.tally.link purchase,model_ti_tally_link,purchase.group_purchase_user,1,0,0,0

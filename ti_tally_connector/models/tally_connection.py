@@ -78,6 +78,31 @@ class TiTallyConnection(models.Model):
     keep_replies = fields.Boolean(string='Keep Tally\'s Replies',
                                   help='Saves each reply as a file on its request, to check what Tally sent.')
 
+    # Odoo -> Tally (steps 2 and 3)
+    send_orders = fields.Boolean(string='Send Purchase Orders and Receipts to Tally',
+                                 help='Approved purchase orders go to Tally as Purchase Orders, their receipts as Receipt '
+                                      'Notes; the vendor, items and units the first time they are needed.')
+    approve_before_send = fields.Boolean(string='Accounts Approve Before Sending', default=True,
+                                         help='Each order or receipt waits in To Tally until an accounts user approves '
+                                              'it (D4A: the first month).')
+    send_from = fields.Date(string='Send Orders Confirmed From', default=fields.Date.context_today,
+                            help='Orders confirmed before this day go only with the "Send to Tally" button.')
+    purchase_ledger = fields.Char(string='Purchase Ledger in Tally', default='Purchases')
+    godown = fields.Char(string='Godown in Tally', default='Main Location')
+    vendor_group = fields.Char(string='Group for New Vendors', default='Sundry Creditors')
+    edu_first_day = fields.Boolean(string='Educational Tally: Date Vouchers on the 1st',
+                                   help='TallyPrime in Educational mode takes vouchers dated the 1st, 2nd or 31st only: '
+                                        'for a test Tally, send every voucher dated the 1st of its month.')
+    outbox_ids = fields.One2many('ti.tally.outbox', 'connection_id')
+    outbox_waiting_count = fields.Integer(compute='_compute_outbox_counts')
+    outbox_refused_count = fields.Integer(compute='_compute_outbox_counts')
+
+    def _compute_outbox_counts(self):
+        Outbox = self.env['ti.tally.outbox']
+        for conn in self:
+            conn.outbox_waiting_count = Outbox.search_count([('connection_id', '=', conn.id), ('state', '=', 'waiting')])
+            conn.outbox_refused_count = Outbox.search_count([('connection_id', '=', conn.id), ('state', '=', 'refused')])
+
     link_state = fields.Selection(LINK_STATES, string='Status', default='new', readonly=True, copy=False)
     last_message = fields.Text(string='Last Message', readonly=True, copy=False)
     last_tally_ok = fields.Datetime(string='Last Answer from Tally', readonly=True, copy=False)
@@ -131,6 +156,7 @@ class TiTallyConnection(models.Model):
         for conn in self:
             conn._ti_check_usable(force=True)
             conn._ti_queue_status()
+            conn._ti_dispatch_outbox()
             conn._ti_run_direct()
         return self._ti_notify(_('Asked Tally for what changed.') if self.transport == 'direct' else
                                _('Asked Tally for what changed: the helper brings the answer within a minute.'))
@@ -276,6 +302,7 @@ class TiTallyConnection(models.Model):
                 conn.last_helper_poll or _('it was set up'))})
         if not conn.job_ids.filtered(lambda j: j.state in ('pending', 'sent')):
             conn._ti_queue_status()
+        conn._ti_dispatch_outbox()
         if conn.last_ids_check != fields.Date.context_today(conn) and conn.link_state == 'ok' and \
                 not conn.job_ids.filtered(lambda j: j.kind == 'voucher_ids' and j.state in ('pending', 'sent')):
             conn._ti_queue_ids_check()
@@ -367,6 +394,7 @@ class TiTallyConnection(models.Model):
         if conn.paused or conn._ti_is_copy():
             return {'jobs': [], 'tally_company': conn.tally_company, 'paused': True}
         conn._ti_requeue_stale()
+        conn._ti_dispatch_outbox()
         jobs = conn.job_ids.filtered(lambda j: j.state == 'pending').sorted('id')[:max(1, min(limit, 20))]
         for job in jobs:
             job._ti_mark_sent()
@@ -401,3 +429,119 @@ class TiTallyConnection(models.Model):
         if conn.company_id not in self.env.user.company_ids:
             raise AccessError(_('The helper\'s login is not allowed in %s.', conn.company_id.name))
         return conn
+
+    # ------------------------------------------------------------------
+    # Sending to Tally (To Tally list)
+    # ------------------------------------------------------------------
+    def action_open_outbox(self):
+        return self._ti_open('ti_tally_connector.action_ti_tally_outbox', [('connection_id', 'in', self.ids)])
+
+    def _ti_can_send(self, entry):
+        """Everything it needs is in Tally (and a Receipt Note knows its order's number in Tally)."""
+        if any(dep.state != 'done' for dep in entry.depends_on_ids):
+            return False
+        if entry.kind == 'receipt_note':
+            po = entry._ti_record().purchase_id
+            return bool(self.env['ti.tally.link'].sudo()._ti_get(self, 'purchase_order', po).tally_name)
+        if entry.kind == 'purchase_order' and entry.action != 'create':
+            return bool(self.env['ti.tally.link'].sudo()._ti_get(self, 'purchase_order', entry._ti_record()).tally_name)
+        return True
+
+    def _ti_dispatch_outbox(self):
+        """Ready entries whose prerequisites are in Tally become requests (masters first). Never in a copy or while
+        paused; refusals of a prerequisite hold what depends on it."""
+        from .tally_outbox import SEND_ORDER
+        for conn in self:
+            if conn.paused or conn._ti_is_copy() or not conn.send_orders:
+                continue
+            ready = conn.outbox_ids.filtered(lambda o: o.state == 'ready').sorted(lambda o: (SEND_ORDER[o.kind], o.id))
+            for entry in ready:
+                if not conn._ti_can_send(entry):
+                    continue
+                try:
+                    xml = entry._ti_build()
+                except UserError as exc:
+                    entry._ti_refused(str(exc.args[0] if exc.args else exc))
+                    continue
+                job = conn._ti_queue('import', xml, _('Send to Tally: %s', entry.name), params={'outbox_id': entry.id})
+                entry.write({'state': 'sent', 'job_id': job.id, 'request_xml': xml, 'attempts': entry.attempts + 1})
+
+    # names in Tally: what Tally already has, else what Odoo creates there
+    def _ti_ledger_name(self, partner):
+        self.ensure_one()
+        partner = partner.commercial_partner_id
+        known = self.env['ti.tally.ledger'].sudo().search([('connection_id', '=', self.id), ('partner_id', '=', partner.id),
+                                                           ('match_state', '=', 'linked')], limit=1)
+        if known:
+            return known.name
+        link = self.env['ti.tally.link'].sudo()._ti_get(self, 'ledger', partner)
+        if link.tally_name:
+            return link.tally_name
+        name = (partner.name or '').strip()
+        taken = self.env['ti.tally.ledger'].sudo().search([('connection_id', '=', self.id), ('name', '=', name),
+                                                           ('partner_id', 'not in', (False, partner.id))], limit=1)
+        if taken:       # another partner already has this name in Tally
+            name = '%s (%s)' % (name, partner.city or partner.id)
+        return name[:200]
+
+    def _ti_unit_name(self, uom):
+        self.ensure_one()
+        link = self.env['ti.tally.link'].sudo()._ti_get(self, 'unit', uom)
+        if link.tally_name:
+            return link.tally_name
+        units = self.env['ti.tally.master'].sudo().search([('connection_id', '=', self.id), ('kind', '=', 'unit')])
+        same = units.filtered(lambda u: u.name.casefold() == (uom.name or '').casefold())
+        return same[:1].name or uom.name
+
+    def _ti_item_name(self, product):
+        self.ensure_one()
+        link = self.env['ti.tally.link'].sudo()._ti_get(self, 'stock_item', product)
+        return link.tally_name or (product.display_name or product.name or '')[:200]
+
+    def _ti_master_known(self, kind, record):
+        """Whether Tally has this master already (linked, or a same-named entry in Tally's lists): then Odoo never
+        sends it, since a "Create" of an existing master alters it in Tally."""
+        self.ensure_one()
+        Link = self.env['ti.tally.link'].sudo()
+        if Link._ti_get(self, kind, record):
+            return True
+        if kind == 'ledger':
+            Ledger = self.env['ti.tally.ledger'].sudo()
+            if Ledger.search_count([('connection_id', '=', self.id), ('partner_id', '=', record.id),
+                                    ('match_state', '=', 'linked')]):
+                return True
+            same = Ledger.search([('connection_id', '=', self.id), ('name', '=', self._ti_ledger_name(record))], limit=1)
+            if same:
+                Link._ti_set(self, 'ledger', record, tally_name=same.name, tally_guid=same.guid)
+                return True
+            return False
+        name = self._ti_unit_name(record) if kind == 'unit' else self._ti_item_name(record)
+        master_kind = 'unit' if kind == 'unit' else 'stock_item'
+        same = self.env['ti.tally.master'].sudo().search([('connection_id', '=', self.id), ('kind', '=', master_kind),
+                                                          ('name', '=ilike', name)], limit=1)
+        if same:
+            Link._ti_set(self, kind, record, tally_name=same.name, tally_guid=same.guid)
+            return True
+        return False
+
+    def _ti_queue_masters_for(self, po, document):
+        """The vendor, units and items an order needs in Tally, queued when Tally does not have them."""
+        self.ensure_one()
+        Outbox = self.env['ti.tally.outbox'].sudo()
+        needed = Outbox
+        partner = po.partner_id.commercial_partner_id
+        if not self._ti_master_known('ledger', partner):
+            needed |= Outbox._ti_queue(self, 'ledger', partner, name=_('Vendor %s', partner.name), document=document,
+                                       purchase=po)
+        for line in po.order_line.filtered(lambda l: not l.display_type and l.product_id):
+            units = Outbox
+            for uom in (line.product_uom | line.product_id.uom_po_id):
+                if not self._ti_master_known('unit', uom):
+                    units |= Outbox._ti_queue(self, 'unit', uom, name=_('Unit %s', uom.name), document=document,
+                                              purchase=po)
+            needed |= units
+            if not self._ti_master_known('stock_item', line.product_id):
+                needed |= Outbox._ti_queue(self, 'stock_item', line.product_id,
+                                           name=_('Item %s', line.product_id.display_name), document=document,
+                                           purchase=po, depends=units)
+        return needed

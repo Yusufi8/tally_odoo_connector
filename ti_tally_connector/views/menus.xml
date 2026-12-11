@@ -6,8 +6,10 @@
               action="action_ti_tally_to_match" sequence="1"/>
     <menuitem id="menu_ti_tally_vouchers" name="From Tally" parent="menu_ti_tally_root"
               action="action_ti_tally_vouchers" sequence="2"/>
+    <menuitem id="menu_ti_tally_outbox" name="To Tally" parent="menu_ti_tally_root"
+              action="action_ti_tally_outbox" sequence="3"/>
     <menuitem id="menu_ti_tally_bills" name="Bills (Tally)" parent="menu_ti_tally_root"
-              action="ti_purchase_followup.action_ti_purchase_bills" sequence="3"/>
+              action="ti_purchase_followup.action_ti_purchase_bills" sequence="4"/>
     <menuitem id="menu_ti_tally_match_root" name="Match Lists" parent="menu_ti_tally_root" sequence="10"/>
     <menuitem id="menu_ti_tally_ledgers" name="Vendors and Customers" parent="menu_ti_tally_match_root"
               action="action_ti_tally_ledgers" sequence="1"/>

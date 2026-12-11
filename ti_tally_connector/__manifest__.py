@@ -1,6 +1,6 @@
 {
     'name': 'TI Tally Connector',
-    'version': '16.0.1.0.0',
+    'version': '16.0.1.1.0',
     'category': 'Accounting',
     'summary': 'Tally and Odoo as one mirror: purchase bills and payments booked in Tally appear on their '
                'purchase orders in Odoo (steps 0 and 1 of plan UMFVaHi1VDAomkvberUkFs)',
@@ -35,6 +35,7 @@ Steps 0 and 1 of the Tally plan of 10 December 2026 (D1-D13: all recommended). T
         'views/tally_ledger_views.xml',
         'views/tally_master_views.xml',
         'views/tally_job_views.xml',
+        'views/tally_outbox_views.xml',
         'views/purchase_bill_views.xml',
         'views/menus.xml',
     ],

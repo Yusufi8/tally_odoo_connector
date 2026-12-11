@@ -42,6 +42,11 @@ class FakeTally:
         self.counter = itertools.count(1001)
         self.requests = []           # every request received (text)
         self.closed = False          # Tally not answering (the HTTP server refuses)
+        self.units = {}              # (company, name) -> decimals
+        self.items = {}              # (company, name) -> base unit
+        self.accounts = set()        # (company, name) of other ledgers (Purchases, banks)
+        self.orders_on = True        # F11 purchase order processing (off: "Bad Order Number in Voucher!")
+        self.imports = []            # what was imported: (kind, name, action)
 
     # ------------------------------------------------------------------
     # Building the scenario
@@ -54,6 +59,12 @@ class FakeTally:
 
     def _next(self):
         return next(self.counter)
+
+    def add_unit(self, company, name, decimals=0):
+        self.units[(company, name)] = decimals
+
+    def add_item(self, company, name, unit):
+        self.items[(company, name)] = unit
 
     def add_ledger(self, company, name, parent='Sundry Creditors', gstin='', state='Tamil Nadu', pan=''):
         alter = self._next()
@@ -113,6 +124,122 @@ class FakeTally:
     # ------------------------------------------------------------------
     # Answering
     # ------------------------------------------------------------------
+    def add_account(self, company, name):
+        self.accounts.add((company, name))
+
+    def _ledger_known(self, company, name):
+        return (company, name) in self.ledgers or (company, name) in self.accounts
+
+    @staticmethod
+    def _response(created=0, altered=0, last_vch=0, error='', cancelled=0):
+        return ('<RESPONSE>%s<CREATED>%s</CREATED><ALTERED>%s</ALTERED><DELETED>0</DELETED><LASTVCHID>%s</LASTVCHID>'
+                '<LASTMID>0</LASTMID><COMBINED>0</COMBINED><IGNORED>0</IGNORED><ERRORS>0</ERRORS><CANCELLED>%s</CANCELLED>'
+                '<EXCEPTIONS>%s</EXCEPTIONS></RESPONSE>') % (
+            '<LINEERROR>%s</LINEERROR>' % _e(error) if error else '', created, altered, last_vch, cancelled,
+            1 if error else 0)
+
+    def _import(self, root):
+        """Tally's "Import Data", as TallyPrime 7.2 answers it (11 Dec 2026)."""
+        company = (root.findtext('.//SVCURRENTCOMPANY') or '').strip()
+        if company not in self.open:
+            return self._response(error="Could not set 'SVCurrentCompany' to '%s'" % company)
+        created = altered = last = 0
+        for el in root.find('.//TALLYMESSAGE'):
+            tag, name = el.tag, (el.get('NAME') or el.findtext('NAME') or '').strip()
+            if tag == 'LEDGER':
+                existed = self._ledger_known(company, name)
+                parent = el.findtext('PARENT') or ''
+                if parent in ('Sundry Creditors', 'Sundry Debtors'):
+                    old = self.ledgers.get((company, name))
+                    self.add_ledger(company, name, parent=parent, gstin=el.findtext('PARTYGSTIN') or '',
+                                    state=el.findtext('LEDSTATENAME') or '')
+                    if old:
+                        self.ledgers[(company, name)]['guid'] = old['guid']
+                else:
+                    self.accounts.add((company, name))
+            elif tag == 'UNIT':
+                existed = (company, name) in self.units
+                self.units[(company, name)] = int(el.findtext('DECIMALPLACES') or 0)
+            elif tag == 'STOCKITEM':
+                unit = (el.findtext('BASEUNITS') or '').strip()
+                if (company, unit) not in self.units:
+                    return self._response(error="Unit '%s' does not exist!" % unit)
+                existed = (company, name) in self.items
+                self.items[(company, name)] = unit
+            elif tag == 'VOUCHER':
+                result = self._import_voucher(company, el)
+                if isinstance(result, str):
+                    return self._response(error=result)
+                kind, voucher = result
+                if kind == 'created':
+                    created += 1
+                else:
+                    altered += 1
+                last = voucher['master_id']
+                self.imports.append(('voucher', voucher['type'], el.get('ACTION')))
+                continue
+            else:
+                continue
+            self.imports.append((tag.lower(), name, 'altered' if existed else 'created'))
+            if existed:
+                altered += 1
+            else:
+                created += 1
+        return self._response(created=created, altered=altered, last_vch=last)
+
+    def _import_voucher(self, company, el):
+        vtype = el.get('VCHTYPE') or el.findtext('VOUCHERTYPENAME') or ''
+        action = el.get('ACTION') or 'Create'
+        if vtype in ('Purchase Order', 'Receipt Note') and not self.orders_on:
+            return 'Bad Order Number in Voucher!'
+        if action in ('Alter', 'Cancel'):
+            number = el.get('TAGVALUE')
+            found = [v for v in self.vouchers.values() if v['company'] == company and v['type'] == vtype
+                     and v['number'] == number]
+            if not found:
+                return "Voucher '%s' does not exist!" % number
+            voucher = found[0]
+            if action == 'Cancel':
+                voucher['cancelled'] = True
+            else:
+                voucher['lines'] = self._voucher_lines(el)
+                voucher['amount'] = sum(l['amount'] for l in voucher['lines'])
+            voucher['alter_id'] = self._next()
+            return 'altered', voucher
+        party = (el.findtext('PARTYLEDGERNAME') or '').strip()
+        if not self._ledger_known(company, party):
+            return "Ledger '%s' does not exist!" % party
+        for inv in el.findall('ALLINVENTORYENTRIES.LIST'):
+            item = (inv.findtext('STOCKITEMNAME') or '').strip()
+            if (company, item) not in self.items:
+                return "Stock Item '%s' does not exist!" % item
+            for alloc in inv.findall('ACCOUNTINGALLOCATIONS.LIST'):
+                ledger = (alloc.findtext('LEDGERNAME') or '').strip()
+                if not self._ledger_known(company, ledger):
+                    return "Ledger '%s' does not exist!" % ledger
+        number = (el.findtext('VOUCHERNUMBER') or '').strip()
+        if not number:
+            number = 'TIPL/%07d/26-27' % (sum(1 for v in self.vouchers.values() if v['type'] == vtype) + 1) \
+                if vtype == 'Purchase Order' else str(sum(1 for v in self.vouchers.values() if v['type'] == vtype) + 1)
+        lines = self._voucher_lines(el)
+        voucher = self._voucher(company, vtype, number, self._date(el.findtext('DATE')), party,
+                                amount=sum(l['amount'] for l in lines), narration=el.findtext('NARRATION') or '',
+                                reference=el.findtext('REFERENCE') or '')
+        voucher['lines'] = lines
+        return 'created', voucher
+
+    @staticmethod
+    def _voucher_lines(el):
+        lines = []
+        for inv in el.findall('ALLINVENTORYENTRIES.LIST'):
+            batch = inv.find('BATCHALLOCATIONS.LIST')
+            lines.append({'item': (inv.findtext('STOCKITEMNAME') or '').strip(),
+                          'qty': (inv.findtext('ACTUALQTY') or '').strip(),
+                          'amount': abs(float(inv.findtext('AMOUNT') or 0)),
+                          'order_no': (batch.findtext('ORDERNO') or '').strip() if batch is not None else '',
+                          'tracking': (batch.findtext('TRACKINGNUMBER') or '').strip() if batch is not None else ''})
+        return lines
+
     def handle(self, request):
         self.requests.append(request)
         try:
@@ -120,6 +247,8 @@ class FakeTally:
         except etree.XMLSyntaxError:
             # what Tally does with broken XML (problem 1 of the first connector)
             return '<RESPONSE>Unknown Request, cannot be processed</RESPONSE>'
+        if (root.findtext('./HEADER/TALLYREQUEST') or '').strip() == 'Import Data':
+            return self._import(root)
         if (root.findtext('./HEADER/TYPE') or '').strip().lower() != 'collection':
             return '<RESPONSE>Unknown Request, cannot be processed</RESPONSE>'
         statics = root.find('.//STATICVARIABLES')
@@ -139,24 +268,36 @@ class FakeTally:
         elif object_type == 'Ledger' and 'Sundry Creditors' in formulas:
             body = ''.join(self._ledger_xml(l) for l in self.ledgers.values()
                            if l['company'] == company and self._alter_ok(l['alter_id'], formulas))
+        elif object_type == 'Voucher' and '$MasterID =' in formulas:
+            master = int(re.search(r'\$MasterID = (\d+)', formulas).group(1))
+            body = ''.join('<VOUCHER REMOTEID="%s" VCHTYPE="%s"><GUID TYPE="String">%s</GUID><MASTERID TYPE="Number"> %s'
+                           '</MASTERID><DATE TYPE="Date">%s</DATE><VOUCHERNUMBER>%s</VOUCHERNUMBER></VOUCHER>'
+                           % (v['guid'], _e(v['type']), v['guid'], v['master_id'], _d(v['date']), _e(v['number']))
+                           for v in self.vouchers.values() if v['company'] == company and v['master_id'] == master)
         elif object_type == 'Voucher':
+            read_types = 'IsPurchase' in formulas
             chosen = [v for v in self.vouchers.values() if v['company'] == company
                       and self._alter_ok(v['alter_id'], formulas)
+                      and (not read_types or self._base(v['type']) != 'Other')
                       and (not date_from or v['date'] >= date_from) and (not date_to or v['date'] <= date_to)]
             only_ids = 'PartyLedgerName' not in fetch
             body = ''.join(self._voucher_ids_xml(v) if only_ids else self._voucher_xml(v)
                            for v in sorted(chosen, key=lambda v: v['alter_id']))
         elif object_type == 'Unit':
+            units = [(n, d) for (c, n), d in self.units.items() if c == company]
             body = ''.join('<UNIT NAME="%s"><GUID TYPE="String">unit-%s</GUID><ORIGINALNAME TYPE="String">%s'
                            '</ORIGINALNAME><DECIMALPLACES TYPE="Number"> %s</DECIMALPLACES></UNIT>'
-                           % (_e(n), i, _e(o), d) for i, (n, o, d) in enumerate(
-                               [('Nos', 'Numbers', 0), ('Kgs', 'Kilograms', 3), ('Mtrs', 'Metres', 2)]))
+                           % (_e(n), i, _e(n), d) for i, (n, d) in enumerate(units))
+        elif object_type == 'StockItem':
+            body = ''.join('<STOCKITEM NAME="%s"><GUID TYPE="String">item-%s</GUID><BASEUNITS TYPE="String">%s'
+                           '</BASEUNITS></STOCKITEM>' % (_e(n), i, _e(u))
+                           for i, ((c, n), u) in enumerate(self.items.items()) if c == company)
         elif object_type == 'VoucherType':
             body = ''.join('<VOUCHERTYPE NAME="%s"><GUID TYPE="String">vt-%s</GUID><PARENT TYPE="String">%s'
                            '</PARENT></VOUCHERTYPE>' % (_e(n), i, _e(p)) for i, (n, p) in enumerate(
                                [('Purchase', 'Purchase'), ('Purchase GST', 'Purchase'), ('Payment', 'Payment'),
                                 ('Bank Payment', 'Payment'), ('Debit Note', 'Debit Note'), ('Sales', 'Sales')]))
-        elif object_type in ('Godown', 'StockItem', 'Ledger'):
+        elif object_type in ('Godown', 'Ledger'):
             tag = object_type.upper()
             body = '<%s NAME="Main Location"><GUID TYPE="String">m-1</GUID><PARENT TYPE="String">&#4; Primary' \
                    '</PARENT></%s>' % (tag, tag)

@@ -443,3 +443,142 @@ def order_numbers(*texts):
 
 def today():
     return date.today()
+
+
+# ----------------------------------------------------------------------
+# Sending to Tally (step 2 and 3: masters, Purchase Orders, Receipt Notes)
+# ----------------------------------------------------------------------
+# What TallyPrime 7.2 does with them (checked 11 Dec 2026): "Create" of a master that exists alters it (so Odoo never
+# sends a master Tally already has); an order naming an unknown item is refused with "Stock Item 'X' does not exist!";
+# order vouchers need F11 > Inventory > purchase order processing, else "Bad Order Number in Voucher!"; Tally does not
+# keep Odoo's REMOTEID as the voucher's ID, so a voucher is found again by its date, type and number.
+ORDER_TYPES = ('Purchase Order', 'Receipt Note')
+HINTS = {
+    'bad order number': 'In Tally: F11 Features > Inventory > Enable purchase order processing and Use tracking '
+                        'numbers (Delivery/Receipt Notes) = Yes, and the voucher types Purchase Order and Receipt '
+                        'Note active.',
+    'does not exist': 'The ledger, item or unit is missing in Tally: Odoo sends it first; check the names in '
+                      'Tally > Match Lists.',
+    'gave no reason': 'Usually a feature that is off in Tally: F11 Features > Inventory > Enable purchase order '
+                      'processing and Use tracking numbers = Yes.',
+}
+
+
+def import_envelope(company, report, body):
+    """Tally's "Import Data" request: report "All Masters" or "Vouchers"."""
+    return ('<ENVELOPE><HEADER><TALLYREQUEST>Import Data</TALLYREQUEST></HEADER><BODY><IMPORTDATA><REQUESTDESC>'
+            '<REPORTNAME>%s</REPORTNAME><STATICVARIABLES><SVCURRENTCOMPANY>%s</SVCURRENTCOMPANY></STATICVARIABLES>'
+            '</REQUESTDESC><REQUESTDATA><TALLYMESSAGE xmlns:UDF="TallyUDF">%s</TALLYMESSAGE></REQUESTDATA>'
+            '</IMPORTDATA></BODY></ENVELOPE>') % (esc(report), esc(company), body)
+
+
+def ledger_xml(name, parent, gstin='', state='', pan='', address=(), pincode='', email='', phone='',
+               registration='', credit_days=0, country='India'):
+    """A new vendor or customer ledger, bill-by-bill."""
+    parts = ['<LEDGER NAME="%s" ACTION="Create"><NAME.LIST TYPE="String"><NAME>%s</NAME></NAME.LIST>' % (esc(name), esc(name)),
+             '<PARENT>%s</PARENT><ISBILLWISEON>Yes</ISBILLWISEON>' % esc(parent)]
+    if address:
+        parts.append('<ADDRESS.LIST TYPE="String">%s</ADDRESS.LIST>'
+                     % ''.join('<ADDRESS>%s</ADDRESS>' % esc(line) for line in address if line))
+    for tag, value in (('COUNTRYOFRESIDENCE', country), ('LEDSTATENAME', state), ('PINCODE', pincode),
+                       ('EMAIL', email), ('LEDGERPHONE', phone), ('INCOMETAXNUMBER', pan),
+                       ('GSTREGISTRATIONTYPE', registration), ('PARTYGSTIN', gstin)):
+        if value:
+            parts.append('<%s>%s</%s>' % (tag, esc(value), tag))
+    if credit_days:
+        parts.append('<BILLCREDITPERIOD>%s Days</BILLCREDITPERIOD>' % int(credit_days))
+    parts.append('</LEDGER>')
+    return ''.join(parts)
+
+
+def unit_xml(name, formal_name='', decimals=0):
+    return ('<UNIT NAME="%s" ACTION="Create"><NAME>%s</NAME><ISSIMPLEUNIT>Yes</ISSIMPLEUNIT>'
+            '<ORIGINALNAME>%s</ORIGINALNAME><DECIMALPLACES>%d</DECIMALPLACES></UNIT>') % (
+        esc(name), esc(name), esc(formal_name or name), int(decimals))
+
+
+def stock_item_xml(name, base_unit, hsn='', group=''):
+    parts = ['<STOCKITEM NAME="%s" ACTION="Create"><NAME.LIST TYPE="String"><NAME>%s</NAME></NAME.LIST>' % (esc(name), esc(name)),
+             '<BASEUNITS>%s</BASEUNITS>' % esc(base_unit)]
+    if group:
+        parts.append('<PARENT>%s</PARENT>' % esc(group))
+    if hsn:
+        parts.append('<GSTDETAILS.LIST><APPLICABLEFROM>20170701</APPLICABLEFROM><HSNCODE>%s</HSNCODE></GSTDETAILS.LIST>'
+                     % esc(hsn))
+    parts.append('</STOCKITEM>')
+    return ''.join(parts)
+
+
+def _qty(value, unit):
+    text_value = ('%.3f' % value).rstrip('0').rstrip('.')
+    return ' %s %s' % (text_value, unit)
+
+
+def order_voucher_xml(vtype, date, number, party, lines, purchase_ledger, godown, order_no, narration='',
+                      reference='', due_date=None, tracking=None, action='Create', tag_number=None, tag_date=None):
+    """A Purchase Order or a Receipt Note in invoice view: the party credited, the items debited through the purchase
+    ledger, each line's batch on the godown carrying the order number (Tally's order tracking).
+    lines: [{'item', 'unit', 'qty', 'rate', 'amount'}] with amounts before tax.
+    action Alter or Cancel: the voucher is found by tag_date + vtype + its Voucher Number (tag_number)."""
+    total = round(sum(l['amount'] for l in lines), 2)
+    if action == 'Create':
+        head = '<VOUCHER VCHTYPE="%s" ACTION="Create" OBJVIEW="Invoice Voucher View">' % esc(vtype)
+    else:
+        head = ('<VOUCHER DATE="%s" TAGNAME="Voucher Number" TAGVALUE="%s" VCHTYPE="%s" ACTION="%s" '
+                'OBJVIEW="Invoice Voucher View">') % (tally_date(tag_date or date), esc(tag_number or number),
+                                                      esc(vtype), esc(action))
+    parts = [head, '<DATE>%s</DATE><VOUCHERTYPENAME>%s</VOUCHERTYPENAME>' % (tally_date(date), esc(vtype))]
+    if number:
+        parts.append('<VOUCHERNUMBER>%s</VOUCHERNUMBER>' % esc(number))
+    if reference:
+        parts.append('<REFERENCE>%s</REFERENCE>' % esc(reference))
+    parts.append('<PARTYLEDGERNAME>%s</PARTYLEDGERNAME><NARRATION>%s</NARRATION>'
+                 '<PERSISTEDVIEW>Invoice Voucher View</PERSISTEDVIEW><ISINVOICE>Yes</ISINVOICE>' % (esc(party), esc(narration)))
+    if action == 'Cancel':
+        parts.append('</VOUCHER>')
+        return ''.join(parts)
+    parts.append('<LEDGERENTRIES.LIST><LEDGERNAME>%s</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>'
+                 '<ISPARTYLEDGER>Yes</ISPARTYLEDGER><AMOUNT>%.2f</AMOUNT></LEDGERENTRIES.LIST>' % (esc(party), total))
+    for line in lines:
+        qty = _qty(line['qty'], line['unit'])
+        batch = ['<BATCHALLOCATIONS.LIST><GODOWNNAME>%s</GODOWNNAME><BATCHNAME>Primary Batch</BATCHNAME>' % esc(godown)]
+        if order_no:
+            batch.append('<ORDERNO>%s</ORDERNO>' % esc(order_no))
+        if due_date:
+            batch.append('<ORDERDUEDATE P="%s">%s</ORDERDUEDATE>' % (due_date.strftime('%-d-%b-%Y'), tally_date(due_date)))
+        if tracking:
+            batch.append('<TRACKINGNUMBER>%s</TRACKINGNUMBER>' % esc(tracking))
+        batch.append('<AMOUNT>-%.2f</AMOUNT><ACTUALQTY>%s</ACTUALQTY><BILLEDQTY>%s</BILLEDQTY></BATCHALLOCATIONS.LIST>'
+                     % (line['amount'], qty, qty))
+        parts.append('<ALLINVENTORYENTRIES.LIST><STOCKITEMNAME>%s</STOCKITEMNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>'
+                     '<RATE>%.2f/%s</RATE><AMOUNT>-%.2f</AMOUNT><ACTUALQTY>%s</ACTUALQTY><BILLEDQTY>%s</BILLEDQTY>%s'
+                     '<ACCOUNTINGALLOCATIONS.LIST><LEDGERNAME>%s</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>'
+                     '<AMOUNT>-%.2f</AMOUNT></ACCOUNTINGALLOCATIONS.LIST></ALLINVENTORYENTRIES.LIST>' % (
+                         esc(line['item']), line['rate'], esc(line['unit']), line['amount'], qty, qty, ''.join(batch),
+                         esc(purchase_ledger), line['amount']))
+    parts.append('</VOUCHER>')
+    return ''.join(parts)
+
+
+def voucher_by_master_id_request(company, master_id, date_from, date_to):
+    """One voucher by Tally's master number (the LASTVCHID of an import): its ID and number, read back."""
+    return collection_request('TI Voucher', 'Voucher', ['GUID', 'MasterID', 'AlterID', 'Date', 'VoucherTypeName',
+                                                        'VoucherNumber', 'IsCancelled'], company=company,
+                              filters=[('TIMasterID', '$MasterID = %d' % int(master_id))],
+                              date_from=date_from, date_to=date_to)
+
+
+def read_import_result(root):
+    """Tally's answer to an import: the counts and the line errors (empty when it was saved)."""
+    def count(tag):
+        return sum(to_int(e.text or '') for e in root.iter(tag))
+    return {
+        'created': count('CREATED'), 'altered': count('ALTERED'), 'deleted': count('DELETED'),
+        'errors': count('ERRORS'), 'exceptions': count('EXCEPTIONS'), 'cancelled': count('CANCELLED'),
+        'last_vch_id': count('LASTVCHID'), 'last_mid': count('LASTMID'),
+    }
+
+
+def hint_for(message):
+    low = (message or '').lower()
+    return next((hint for key, hint in HINTS.items() if key in low), '')
