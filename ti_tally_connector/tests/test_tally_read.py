@@ -368,6 +368,21 @@ class TestTallyRead(TransactionCase):
         self.assertFalse(self._cards(voucher, 'ti_tally_removed'), 'nothing was recorded, so nothing to tell')
         self.assertFalse(po.ti_bill_ids)
 
+    def test_15_read_from_kept_by_odoo(self):
+        """TallyPrime 7.2 sends vouchers of any date whatever period is asked (8016, 11 Dec): Odoo keeps to Read From,
+        also in the IDs check, so years of old bills never come in."""
+        po = self._order('TIPL/9900015/26-27')
+        old = self.fake.add_purchase(COMPANY, '515', self.conn.start_date - timedelta(days=5), 'TI Tally Steels & Co',
+                                     1000.0, reference='INV/89', orders=['TIPL/9900015/26-27'])
+        new = self.fake.add_purchase(COMPANY, '516', self.today, 'TI Tally Steels & Co', 1000.0, reference='INV/90',
+                                     orders=['TIPL/9900015/26-27'])
+        self._fetch()
+        self.assertFalse(self._voucher(old['guid']), 'dated before Read From: not read')
+        self.assertTrue(self._voucher(new['guid']))
+        self.conn.action_check_deleted()
+        self.assertFalse(self._voucher(old['guid']), 'and not read as "missed" by the IDs check either')
+        self.assertEqual(po.ti_bill_ids.mapped('name'), ['INV/90'])
+
     def test_10_bill_for_another_vendors_order(self):
         po = self._order('TIPL/9900010/26-27', vendor=self.vendor_by_name)
         self._receive(po)

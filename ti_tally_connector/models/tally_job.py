@@ -144,14 +144,18 @@ class TiTallyJob(models.Model):
         Voucher = self.env['ti.tally.voucher'].sudo()
         counts = {}
         top = conn.vch_alter_id
+        known = set(Voucher.search([('connection_id', '=', conn.id)]).mapped('guid'))
         for el in tx.collection_objects(root, 'VOUCHER'):
             data = tx.read_voucher(el)
             if not data['guid']:
                 continue
+            top = max(top, data['alter_id'])
+            # TallyPrime ignores the period of a Voucher collection: Odoo keeps to Read From itself
+            if conn.start_date and data['date'] and data['date'] < conn.start_date and data['guid'] not in known:
+                continue
             voucher = Voucher._ti_upsert(conn, data)
             if voucher:
                 counts[voucher.state] = counts.get(voucher.state, 0) + 1
-            top = max(top, data['alter_id'])
         alter_to = params.get('alter_to')
         if alter_to and not params.get('gap'):
             top = max(top, alter_to)
@@ -167,8 +171,8 @@ class TiTallyJob(models.Model):
         conn = self.connection_id
         in_tally = {}
         for el in tx.collection_objects(root, 'VOUCHER'):
-            guid = tx.text(el, 'GUID')
-            if guid:
+            guid, vdate = tx.text(el, 'GUID'), tx.to_date(tx.text(el, 'DATE'))
+            if guid and not (conn.start_date and vdate and vdate < conn.start_date):
                 in_tally[guid] = tx.to_int(tx.text(el, 'ALTERID'))
         Voucher = self.env['ti.tally.voucher'].sudo()
         ours = Voucher.search([('connection_id', '=', conn.id), ('state', '!=', 'removed'),

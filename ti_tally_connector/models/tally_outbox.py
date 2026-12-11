@@ -182,9 +182,16 @@ class TiTallyOutbox(models.Model):
         if self.kind == 'unit':
             decimals = 0 if record.rounding >= 1 else 3
             return tx.import_envelope(conn.tally_company, 'All Masters',
-                                      tx.unit_xml(conn._ti_unit_name(record), record.name, decimals))
+                                      tx.unit_xml(conn._ti_unit_name(record), decimals))
         if self.kind == 'ledger':
             partner = record
+            pending = self.env['ti.tally.ledger'].sudo().search([
+                ('connection_id', '=', conn.id), ('partner_id', '=', partner.commercial_partner_id.id),
+                ('match_state', '=', 'to_confirm')], limit=1)
+            if pending:     # a "Create" would make a second ledger for the same vendor
+                raise UserError(_('Tally may already have this vendor as "%s". Confirm it in Tally > Match Lists > '
+                                  'Vendors and Customers (or mark it as another vendor), then press Send again.',
+                                  pending.name))
             state = partner.state_id.name if partner.state_id else ''
             registration = {'regular': 'Regular', 'composition': 'Composition', 'unregistered': 'Unregistered',
                             'consumer': 'Consumer', 'overseas': 'Regular', 'special_economic_zone': 'Regular',

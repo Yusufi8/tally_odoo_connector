@@ -451,13 +451,20 @@ class TiTallyConnection(models.Model):
     def _ti_dispatch_outbox(self):
         """Ready entries whose prerequisites are in Tally become requests (masters first). Never in a copy or while
         paused; refusals of a prerequisite hold what depends on it."""
-        from .tally_outbox import SEND_ORDER
+        from .tally_outbox import MASTER_KINDS, SEND_ORDER
         for conn in self:
             if conn.paused or conn._ti_is_copy() or not conn.send_orders:
                 continue
             ready = conn.outbox_ids.filtered(lambda o: o.state == 'ready').sorted(lambda o: (SEND_ORDER[o.kind], o.id))
             for entry in ready:
                 if not conn._ti_can_send(entry):
+                    continue
+                record = entry._ti_record()
+                if entry.kind in MASTER_KINDS and record and conn._ti_master_known(entry.kind, record):
+                    # Tally has it now (a match confirmed after a refusal): link it, never "Create" over it
+                    entry.write({'state': 'done', 'done_on': fields.Datetime.now(), 'error': False, 'hint': False,
+                                 'tally_name': self.env['ti.tally.link'].sudo()._ti_get(conn, entry.kind, record).tally_name
+                                 or entry.tally_name})
                     continue
                 try:
                     xml = entry._ti_build()

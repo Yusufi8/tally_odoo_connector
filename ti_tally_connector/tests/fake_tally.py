@@ -48,6 +48,7 @@ class FakeTally:
         self.orders_on = True        # F11 purchase order processing (off: "Bad Order Number in Voucher!")
         self.manual_numbers = False  # voucher numbering of orders: automatic ignores an imported number
         self.educational = False     # Educational mode: dates and order due dates on the 1st, 2nd or 31st only
+        self.honours_period = False  # TallyPrime 7.2 ignores SVFROMDATE/SVTODATE on Voucher collections (11 Dec 2026)
         self.imports = []            # what was imported: (kind, name, action)
 
     # ------------------------------------------------------------------
@@ -160,6 +161,11 @@ class FakeTally:
                 else:
                     self.accounts.add((company, name))
             elif tag == 'UNIT':
+                # TallyPrime 7.2 (11 Dec 2026): no digits in a symbol; a new unit with a formal name is refused
+                if re.search(r'\d', name):
+                    return self._response(error='BAD UNIT NAME')
+                if (company, name) not in self.units and (el.findtext('ORIGINALNAME') or '').strip():
+                    return self._response(error='DUPLICATE ORIGINAL NAME')
                 existed = (company, name) in self.units
                 self.units[(company, name)] = int(el.findtext('DECIMALPLACES') or 0)
             elif tag == 'STOCKITEM':
@@ -300,7 +306,8 @@ class FakeTally:
             chosen = [v for v in self.vouchers.values() if v['company'] == company
                       and self._alter_ok(v['alter_id'], formulas)
                       and (not read_types or self._base(v['type']) != 'Other')
-                      and (not date_from or v['date'] >= date_from) and (not date_to or v['date'] <= date_to)]
+                      and (not self.honours_period
+                           or ((not date_from or v['date'] >= date_from) and (not date_to or v['date'] <= date_to)))]
             only_ids = 'PartyLedgerName' not in fetch
             body = ''.join(self._voucher_ids_xml(v) if only_ids else self._voucher_xml(v)
                            for v in sorted(chosen, key=lambda v: v['alter_id']))
@@ -371,7 +378,8 @@ class FakeTally:
 
     def _voucher_ids_xml(self, v):
         return ('<VOUCHER REMOTEID="%s" VCHTYPE="%s"><GUID TYPE="String">%s</GUID><ALTERID TYPE="Number"> %s'
-                '</ALTERID></VOUCHER>' % (v['guid'], _e(v['type']), v['guid'], v['alter_id']))
+                '</ALTERID><DATE TYPE="Date">%s</DATE></VOUCHER>' % (v['guid'], _e(v['type']), v['guid'], v['alter_id'],
+                                                                   _d(v['date'])))
 
     def _voucher_xml(self, v):
         base = self._base(v['type'])

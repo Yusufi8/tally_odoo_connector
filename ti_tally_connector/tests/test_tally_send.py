@@ -65,7 +65,8 @@ class TestTallySend(TransactionCase):
         po = self.env['purchase.order'].create({
             'partner_id': (vendor or self.vendor).id, 'company_id': self.company.id, 'partner_ref': ref or False,
             'order_line': [(0, 0, {'product_id': (product or self.pipe).id, 'name': 'line', 'product_qty': qty,
-                                   'price_unit': price, 'product_uom': self.nos.id, 'taxes_id': [(6, 0, [])]})
+                                   'price_unit': price, 'product_uom': (product or self.pipe).uom_po_id.id,
+                                   'taxes_id': [(6, 0, [])]})
                            for product, qty, price in lines]})
         if confirm:
             po.write({'state': 'purchase', 'date_approve': fields.Datetime.now()})
@@ -244,3 +245,51 @@ class TestTallySend(TransactionCase):
         self.assertIn('<REFERENCE>P-3</REFERENCE>', xml, 'an order\'s Reference is always its order number')
         self.assertEqual(tx.hint_for('Tally did not save it (0 errors, 1 exceptions) and gave no reason.')[:22],
                          'Tally drops an order l')
+
+    def test_12_vendor_waiting_for_its_match(self):
+        """Tally has the vendor under another name ("M/s. ..."), not yet confirmed: no second ledger is created; once
+        accounts confirm the match, Send again links it and the order goes (8016, 11 Dec 2026)."""
+        self.conn.approve_before_send = False
+        similar = self.env['res.partner'].create({'name': 'TI Send Similar Traders', 'is_company': True})
+        self.fake.add_ledger(COMPANY, 'M/s. TI Send Similar Traders')
+        self.conn.action_read_ledgers()
+        ledger = self.env['ti.tally.ledger'].search([('connection_id', '=', self.conn.id),
+                                                    ('name', '=', 'M/s. TI Send Similar Traders')])
+        self.assertEqual((ledger.partner_id, ledger.match_state), (similar, 'to_confirm'))
+        po = self._order(ref='TIPL/9800012/26-27', vendor=similar)
+        vendor_entry = self._entries(po).filtered(lambda e: e.kind == 'ledger')
+        self.assertEqual(vendor_entry.state, 'refused')
+        self.assertIn('M/s. TI Send Similar Traders', vendor_entry.error)
+        self.assertNotIn(('ledger', 'TI Send Similar Traders', 'created'), self.fake.imports, 'no second ledger')
+        self.assertFalse(self._tally_voucher('Purchase Order'), 'the order waits for its vendor')
+        ledger.action_confirm()
+        vendor_entry.with_user(self.accounts).action_send_again()
+        self.assertEqual(vendor_entry.state, 'done')
+        self.assertNotIn(('ledger', 'TI Send Similar Traders', 'created'), self.fake.imports)
+        voucher = self._tally_voucher('Purchase Order')[0]
+        self.assertEqual(voucher['party'], 'M/s. TI Send Similar Traders', 'the order uses the confirmed ledger')
+
+    def test_13_new_units(self):
+        """A unit Tally lacks goes with the order, without a formal name; a symbol with digits is refused with what to
+        do (TallyPrime 7.2, 11 Dec 2026)."""
+        self.conn.approve_before_send = False
+        Uom = self.env['uom.uom']
+        drums = Uom.create({'name': 'Drums', 'category_id': self.nos.category_id.id, 'uom_type': 'bigger',
+                            'factor_inv': 1.0})
+        packs = Uom.create({'name': 'Pack10', 'category_id': self.nos.category_id.id, 'uom_type': 'bigger',
+                            'factor_inv': 10.0})
+        oil = self.env['product.product'].create({'name': 'TI Send Oil', 'detailed_type': 'product',
+                                                  'uom_id': drums.id, 'uom_po_id': drums.id})
+        po = self._order(ref='TIPL/9800013/26-27', lines=((oil, 2.0, 500.0),))
+        unit_entry = self._entries(po).filtered(lambda e: e.kind == 'unit')
+        self.assertEqual(unit_entry.state, 'done', unit_entry.error)
+        self.assertIn((COMPANY, 'Drums'), self.fake.units)
+        self.assertNotIn('ORIGINALNAME', unit_entry.request_xml)
+        self.assertEqual(self._entries(po).filtered(lambda e: e.kind == 'purchase_order').state, 'done')
+        nails = self.env['product.product'].create({'name': 'TI Send Nails', 'detailed_type': 'product',
+                                                    'uom_id': packs.id, 'uom_po_id': packs.id})
+        po2 = self._order(ref='TIPL/9800014/26-27', lines=((nails, 1.0, 50.0),))
+        refused = self._entries(po2).filtered(lambda e: e.kind == 'unit')
+        self.assertEqual(refused.state, 'refused')
+        self.assertIn('BAD UNIT NAME', refused.error)
+        self.assertIn('no digits', refused.hint)

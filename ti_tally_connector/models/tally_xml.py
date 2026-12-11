@@ -120,7 +120,7 @@ def vouchers_request(company, alter_from, alter_to, date_from, date_to):
 
 def voucher_ids_request(company, date_from, date_to):
     """Only the IDs of the vouchers Odoo reads: the nightly check for vouchers deleted in Tally."""
-    return collection_request('TI Voucher IDs', 'Voucher', ['GUID', 'AlterID'], company=company,
+    return collection_request('TI Voucher IDs', 'Voucher', ['GUID', 'AlterID', 'Date'], company=company,
                               filters=[_read_types_filter()], date_from=date_from, date_to=date_to)
 
 
@@ -457,6 +457,8 @@ HINTS = {
     'bad order number': 'In Tally: F11 Features > Inventory > Enable purchase order processing and Use tracking '
                         'numbers (Delivery/Receipt Notes) = Yes, and the voucher types Purchase Order and Receipt '
                         'Note active. (Tally also says this when an order\'s Reference is not its Order No.)',
+    'bad unit name': 'Tally takes no digits in a unit symbol: rename the unit in Odoo (Inventory > Units of Measure), or '
+                     'create it in Tally under another symbol and read Tally\'s lists again.',
     'does not exist': 'The ledger, item or unit is missing in Tally: Odoo sends it first; check the names in '
                       'Tally > Match Lists.',
     'gave no reason': 'Tally drops an order line without a due date, or an order while F11 Features > Inventory > '
@@ -491,10 +493,11 @@ def ledger_xml(name, parent, gstin='', state='', pan='', address=(), pincode='',
     return ''.join(parts)
 
 
-def unit_xml(name, formal_name='', decimals=0):
+def unit_xml(name, decimals=0):
+    """A simple unit. No formal name: TallyPrime 7.2 refuses a new unit that has one ("DUPLICATE ORIGINAL NAME",
+    11 Dec 2026); accounts can add it in Tally."""
     return ('<UNIT NAME="%s" ACTION="Create"><NAME>%s</NAME><ISSIMPLEUNIT>Yes</ISSIMPLEUNIT>'
-            '<ORIGINALNAME>%s</ORIGINALNAME><DECIMALPLACES>%d</DECIMALPLACES></UNIT>') % (
-        esc(name), esc(name), esc(formal_name or name), int(decimals))
+            '<DECIMALPLACES>%d</DECIMALPLACES></UNIT>') % (esc(name), esc(name), int(decimals))
 
 
 def stock_item_xml(name, base_unit, hsn='', group=''):
