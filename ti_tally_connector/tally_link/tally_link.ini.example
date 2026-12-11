@@ -1,0 +1,17 @@
+; Tally Link settings: copy to tally_link.ini on the Tally PC and fill in.
+[tally_link]
+; Odoo's address as seen from the Tally PC, and its database
+odoo_url = http://<odoo-host>:<port>
+database = <database>
+; The helper's own Odoo login (group "Tally Link helper") and its API key
+; (Odoo: the login's Preferences > Account Security > New API Key). Or set TALLY_LINK_API_KEY instead.
+login = tally.link
+api_key =
+; Connection No. shown on Tally > Settings > Connections
+connection_id = 1
+; Tally's XML server on this PC (TallyPrime: F1 Help > Settings > Connectivity > Client/Server configuration:
+; TallyPrime acts as Server or Both, port 9000)
+tally_url = http://localhost:9000
+poll_seconds = 15
+tally_timeout = 180
+log_file = tally_link.log

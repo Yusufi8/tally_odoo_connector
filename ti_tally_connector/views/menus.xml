@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <menuitem id="menu_ti_tally_root" name="Tally" sequence="58" groups="group_tally_user"
+              web_icon="ti_tally_connector,static/description/icon.png"/>
+    <menuitem id="menu_ti_tally_to_match" name="To Match" parent="menu_ti_tally_root"
+              action="action_ti_tally_to_match" sequence="1"/>
+    <menuitem id="menu_ti_tally_vouchers" name="From Tally" parent="menu_ti_tally_root"
+              action="action_ti_tally_vouchers" sequence="2"/>
+    <menuitem id="menu_ti_tally_bills" name="Bills (Tally)" parent="menu_ti_tally_root"
+              action="ti_purchase_followup.action_ti_purchase_bills" sequence="3"/>
+    <menuitem id="menu_ti_tally_match_root" name="Match Lists" parent="menu_ti_tally_root" sequence="10"/>
+    <menuitem id="menu_ti_tally_ledgers" name="Vendors and Customers" parent="menu_ti_tally_match_root"
+              action="action_ti_tally_ledgers" sequence="1"/>
+    <menuitem id="menu_ti_tally_masters" name="Tally's Lists" parent="menu_ti_tally_match_root"
+              action="action_ti_tally_masters" sequence="2"/>
+    <menuitem id="menu_ti_tally_config" name="Settings" parent="menu_ti_tally_root" sequence="90"/>
+    <menuitem id="menu_ti_tally_connections" name="Connections" parent="menu_ti_tally_config"
+              action="action_ti_tally_connections" sequence="1" groups="group_tally_manager"/>
+    <menuitem id="menu_ti_tally_jobs" name="Requests to Tally" parent="menu_ti_tally_config"
+              action="action_ti_tally_jobs" sequence="2"/>
+</odoo>

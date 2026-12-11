@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="ti_tally_ledger_tree" model="ir.ui.view">
+        <field name="name">ti.tally.ledger.tree</field>
+        <field name="model">ti.tally.ledger</field>
+        <field name="arch" type="xml">
+            <tree string="Vendors and Customers (Tally)" editable="bottom" create="0" delete="0"
+                  decoration-warning="match_state == 'to_confirm'" decoration-muted="match_state == 'none'">
+                <field name="name" readonly="1"/>
+                <field name="role" readonly="1"/>
+                <field name="parent" readonly="1" optional="hide"/>
+                <field name="gstin" readonly="1"/>
+                <field name="state_name" readonly="1" optional="show"/>
+                <field name="partner_id" options="{'no_create': True}"/>
+                <field name="partner_vat" optional="show"/>
+                <field name="match_method" readonly="1"/>
+                <field name="match_state" widget="badge" readonly="1" decoration-success="match_state == 'linked'"
+                       decoration-warning="match_state == 'to_confirm'"/>
+                <field name="differs" optional="show"/>
+                <button name="action_confirm" type="object" string="Confirm" icon="fa-check"
+                        attrs="{'invisible': ['|', ('match_state', '!=', 'to_confirm'), ('partner_id', '=', False)]}"/>
+                <field name="company_id" invisible="1"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="ti_tally_ledger_search" model="ir.ui.view">
+        <field name="name">ti.tally.ledger.search</field>
+        <field name="model">ti.tally.ledger</field>
+        <field name="arch" type="xml">
+            <search string="Vendors and Customers (Tally)">
+                <field name="name"/>
+                <field name="gstin"/>
+                <field name="partner_id"/>
+                <filter name="to_confirm" string="To confirm" domain="[('match_state', '=', 'to_confirm')]"/>
+                <filter name="none" string="No match" domain="[('match_state', '=', 'none')]"/>
+                <filter name="linked" string="Linked" domain="[('match_state', '=', 'linked')]"/>
+                <separator/>
+                <filter name="vendors" string="Vendors" domain="[('role', '=', 'creditor')]"/>
+                <filter name="customers" string="Customers" domain="[('role', '=', 'debtor')]"/>
+                <group expand="0" string="Group By">
+                    <filter name="group_match" string="Match" context="{'group_by': 'match_state'}"/>
+                    <filter name="group_role" string="Role" context="{'group_by': 'role'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_ti_tally_ledgers" model="ir.actions.act_window">
+        <field name="name">Vendors and Customers (Tally)</field>
+        <field name="res_model">ti.tally.ledger</field>
+        <field name="view_mode">tree</field>
+        <field name="context">{'search_default_to_confirm': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Nothing to confirm</p>
+            <p>Tally's vendor and customer ledgers, each with the Odoo partner it is. A same GSTIN links by itself;
+                a same name waits for your Confirm. Odoo never creates a partner from Tally.</p>
+        </field>
+    </record>
+</odoo>

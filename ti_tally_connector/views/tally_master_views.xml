@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="ti_tally_master_tree" model="ir.ui.view">
+        <field name="name">ti.tally.master.tree</field>
+        <field name="model">ti.tally.master</field>
+        <field name="arch" type="xml">
+            <tree string="Tally's Lists" create="0" edit="0">
+                <field name="kind"/>
+                <field name="name"/>
+                <field name="parent"/>
+                <field name="detail"/>
+                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="ti_tally_master_search" model="ir.ui.view">
+        <field name="name">ti.tally.master.search</field>
+        <field name="model">ti.tally.master</field>
+        <field name="arch" type="xml">
+            <search string="Tally's Lists">
+                <field name="name"/>
+                <field name="parent"/>
+                <filter name="units" string="Units" domain="[('kind', '=', 'unit')]"/>
+                <filter name="godowns" string="Godowns" domain="[('kind', '=', 'godown')]"/>
+                <filter name="voucher_types" string="Voucher types" domain="[('kind', '=', 'voucher_type')]"/>
+                <filter name="tax_ledgers" string="Tax ledgers" domain="[('kind', '=', 'tax_ledger')]"/>
+                <filter name="bank_ledgers" string="Bank and cash" domain="[('kind', '=', 'bank_ledger')]"/>
+                <filter name="stock_items" string="Stock items" domain="[('kind', '=', 'stock_item')]"/>
+                <group expand="0" string="Group By">
+                    <filter name="group_kind" string="List" context="{'group_by': 'kind'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_ti_tally_masters" model="ir.actions.act_window">
+        <field name="name">Tally's Lists</field>
+        <field name="res_model">ti.tally.master</field>
+        <field name="view_mode">tree</field>
+        <field name="context">{'search_default_group_kind': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Not read yet</p>
+            <p>Press "Read Tally's lists" on the connection: units, godowns, voucher types, tax and bank ledgers and
+                stock items, for accounts to check before Odoo sends anything to Tally.</p>
+        </field>
+    </record>
+</odoo>

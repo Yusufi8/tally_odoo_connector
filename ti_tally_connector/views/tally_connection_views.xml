@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="ti_tally_connection_tree" model="ir.ui.view">
+        <field name="name">ti.tally.connection.tree</field>
+        <field name="model">ti.tally.connection</field>
+        <field name="arch" type="xml">
+            <tree string="Tally Connections">
+                <field name="name"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+                <field name="tally_company"/>
+                <field name="tally_kind"/>
+                <field name="transport"/>
+                <field name="link_state" widget="badge" decoration-success="link_state == 'ok'"
+                       decoration-warning="link_state in ('new', 'paused', 'helper_silent')"
+                       decoration-danger="link_state in ('tally_closed', 'wrong_company', 'error', 'copy')"/>
+                <field name="last_tally_ok"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="ti_tally_connection_form" model="ir.ui.view">
+        <field name="name">ti.tally.connection.form</field>
+        <field name="model">ti.tally.connection</field>
+        <field name="arch" type="xml">
+            <form string="Tally Connection">
+                <header>
+                    <button name="action_fetch_now" type="object" string="Fetch from Tally now" class="btn-primary"
+                            attrs="{'invisible': ['|', ('paused', '=', True), ('id', '=', False)]}"/>
+                    <button name="action_read_ledgers" type="object" string="Read vendors and customers"
+                            attrs="{'invisible': ['|', ('paused', '=', True), ('id', '=', False)]}"/>
+                    <button name="action_read_masters" type="object" string="Read Tally's lists"
+                            attrs="{'invisible': ['|', ('paused', '=', True), ('id', '=', False)]}"/>
+                    <button name="action_check_deleted" type="object" string="Check for deleted vouchers"
+                            attrs="{'invisible': ['|', ('paused', '=', True), ('id', '=', False)]}"/>
+                    <button name="action_pause" type="object" string="Pause"
+                            attrs="{'invisible': ['|', ('paused', '=', True), ('id', '=', False)]}"/>
+                    <button name="action_resume" type="object" string="Resume" class="btn-primary"
+                            attrs="{'invisible': [('paused', '=', False)]}"/>
+                    <button name="action_switch_on_here" type="object" string="Switch on here"
+                            attrs="{'invisible': [('link_state', '!=', 'copy')]}"
+                            groups="ti_tally_connector.group_tally_manager"
+                            confirm="Only one Odoo may talk to each Tally company. Switch this database on?"/>
+                    <field name="link_state" widget="statusbar" statusbar_visible="new,ok"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_open_vouchers" type="object" class="oe_stat_button" icon="fa-download">
+                            <field name="voucher_count" widget="statinfo" string="From Tally"/>
+                        </button>
+                        <button name="action_open_to_match" type="object" class="oe_stat_button" icon="fa-link">
+                            <field name="to_match_count" widget="statinfo" string="To Match"/>
+                        </button>
+                        <button name="action_open_ledgers" type="object" class="oe_stat_button" icon="fa-users">
+                            <field name="ledger_count" widget="statinfo" string="Vendors / Customers"/>
+                        </button>
+                        <button name="action_open_masters" type="object" class="oe_stat_button" icon="fa-list">
+                            <field name="master_count" widget="statinfo" string="Tally Lists"/>
+                        </button>
+                        <button name="action_open_jobs" type="object" class="oe_stat_button" icon="fa-exchange">
+                            <field name="job_failed_count" widget="statinfo" string="Failed Requests"/>
+                        </button>
+                    </div>
+                    <div class="alert alert-info" role="status" attrs="{'invisible': [('last_message', '=', False)]}">
+                        <field name="last_message" nolabel="1"/>
+                    </div>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name"/></h1>
+                    </div>
+                    <group>
+                        <group string="Which Tally">
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="tally_company"/>
+                            <field name="tally_company_guid"/>
+                            <field name="tally_kind" widget="radio"/>
+                            <field name="paused" invisible="1"/>
+                            <field name="enabled_db" groups="base.group_no_one"/>
+                        </group>
+                        <group string="How Odoo reaches Tally">
+                            <field name="transport" widget="radio"/>
+                            <field name="direct_url" attrs="{'invisible': [('transport', '!=', 'direct')],
+                                                             'required': [('transport', '=', 'direct')]}"/>
+                            <field name="id" string="Connection No. (for the helper)"
+                                   attrs="{'invisible': [('transport', '!=', 'helper')]}"/>
+                            <field name="last_helper_poll" attrs="{'invisible': [('transport', '!=', 'helper')]}"/>
+                            <field name="last_tally_ok"/>
+                        </group>
+                        <group string="What is read">
+                            <field name="start_date"/>
+                            <field name="interval_minutes"/>
+                            <label for="hour_from" string="Office Hours"/>
+                            <div class="o_row">
+                                <field name="hour_from" widget="float_time"/> to
+                                <field name="hour_to" widget="float_time"/>
+                            </div>
+                            <field name="amount_tolerance"/>
+                        </group>
+                        <group string="Where reading stands">
+                            <field name="tally_books_from"/>
+                            <field name="tally_alt_vch_id"/>
+                            <field name="vch_alter_id"/>
+                            <field name="tally_alt_mst_id"/>
+                            <field name="ledger_alter_id"/>
+                            <field name="last_cycle"/>
+                            <field name="last_ids_check"/>
+                            <field name="window" groups="base.group_no_one"/>
+                            <field name="keep_replies" groups="base.group_no_one"/>
+                        </group>
+                    </group>
+                    <div class="text-muted" attrs="{'invisible': [('transport', '!=', 'helper')]}">
+                        <p>The <b>Tally Link helper</b> runs on the PC where Tally is open (folder
+                            <code>tally_link</code> of this module). It signs in to Odoo with its own login (group
+                            "Tally Link helper") and an API key, asks for this connection's requests every few seconds,
+                            passes them to Tally on <code>http://localhost:9000</code>, and brings the replies back.
+                            Tally's port stays closed to the office network.</p>
+                    </div>
+                    <div class="text-muted">
+                        <button name="action_read_again_from_start" type="object" string="Read all vouchers again"
+                                class="btn-link" groups="ti_tally_connector.group_tally_manager"
+                                confirm="Read every bill, payment and debit note again from Read From? Nothing is duplicated."/>
+                        <button name="action_unlock_company" type="object" string="Unlock the Tally company ID"
+                                class="btn-link" groups="ti_tally_connector.group_tally_manager"
+                                attrs="{'invisible': [('tally_company_guid', '=', False)]}"
+                                confirm="The next company with this name that Tally shows becomes the locked one. Go on?"/>
+                    </div>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_ti_tally_connections" model="ir.actions.act_window">
+        <field name="name">Tally Connections</field>
+        <field name="res_model">ti.tally.connection</field>
+        <field name="view_mode">tree,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Connect an Odoo company to its Tally company</p>
+            <p>Start with a test copy of the Tally company. Odoo only reads from Tally in this step.</p>
+        </field>
+    </record>
+</odoo>

@@ -1,0 +1,175 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="ti_purchase_bill_tree_tally" model="ir.ui.view">
+        <field name="name">ti.purchase.bill.tree.tally</field>
+        <field name="model">ti.purchase.bill</field>
+        <field name="inherit_id" ref="ti_purchase_followup.ti_purchase_bill_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//tree" position="attributes">
+                <attribute name="decoration-muted">state in ('paid', 'removed')</attribute>
+            </xpath>
+            <field name="amount" position="after">
+                <field name="ti_paid_amount" sum="Paid" optional="show"/>
+                <field name="ti_balance" sum="Balance" optional="show"/>
+            </field>
+            <field name="paid_date" position="after">
+                <field name="ti_paid_from" optional="hide"/>
+                <field name="ti_payment_ref" optional="hide"/>
+                <field name="ti_source" optional="show"/>
+                <field name="ti_booked_early" optional="hide"/>
+            </field>
+            <field name="state" position="attributes">
+                <attribute name="decoration-info">state == 'partial'</attribute>
+                <attribute name="decoration-muted">state == 'removed'</attribute>
+            </field>
+            <button name="action_ti_mark_paid" position="attributes">
+                <attribute name="attrs">{'invisible': ['|', ('state', 'in', ('paid', 'removed')), ('ti_source', '=', 'tally')]}</attribute>
+            </button>
+        </field>
+    </record>
+
+    <record id="ti_purchase_bill_form_tally" model="ir.ui.view">
+        <field name="name">ti.purchase.bill.form.tally</field>
+        <field name="model">ti.purchase.bill</field>
+        <field name="inherit_id" ref="ti_purchase_followup.ti_purchase_bill_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header/button[@name='action_ti_mark_paid']" position="attributes">
+                <attribute name="attrs">{'invisible': ['|', ('state', 'in', ('paid', 'removed')), ('ti_source', '=', 'tally')]}</attribute>
+            </xpath>
+            <xpath expr="//sheet" position="before">
+                <div class="alert alert-info mb-0" role="status" attrs="{'invisible': [('ti_source', '!=', 'tally')]}">
+                    From Tally: change it in Tally and Odoo follows within minutes. Payments are read from Tally.
+                </div>
+                <div class="alert alert-warning mb-0" role="alert" attrs="{'invisible': [('ti_tally_removed', '=', False)]}">
+                    Removed in Tally: kept for the record, no longer counted.
+                </div>
+                <div class="alert alert-warning mb-0" role="alert" attrs="{'invisible': [('ti_booked_early', '=', False)]}">
+                    Booked in Tally before the directors approved the order.
+                </div>
+            </xpath>
+            <field name="purchase_id" position="attributes">
+                <attribute name="attrs">{'readonly': [('ti_source', '=', 'tally')]}</attribute>
+            </field>
+            <field name="name" position="attributes">
+                <attribute name="attrs">{'readonly': [('ti_source', '=', 'tally')]}</attribute>
+            </field>
+            <field name="bill_date" position="attributes">
+                <attribute name="attrs">{'readonly': [('ti_source', '=', 'tally')]}</attribute>
+            </field>
+            <field name="amount" position="attributes">
+                <attribute name="attrs">{'readonly': [('ti_source', '=', 'tally')]}</attribute>
+            </field>
+            <field name="paid_date" position="attributes">
+                <attribute name="attrs">{'readonly': [('ti_source', '=', 'tally')]}</attribute>
+            </field>
+            <field name="paid_date" position="after">
+                <field name="ti_paid_amount"/>
+                <field name="ti_balance"/>
+            </field>
+            <field name="note" position="before">
+                <group string="Tally" attrs="{'invisible': [('ti_source', '!=', 'tally')]}">
+                    <group>
+                        <field name="ti_source"/>
+                        <field name="ti_tally_voucher_no"/>
+                        <field name="ti_tally_bill_ref"/>
+                        <field name="ti_tally_voucher_id"/>
+                    </group>
+                    <group>
+                        <field name="ti_paid_from"/>
+                        <field name="ti_payment_ref"/>
+                        <field name="ti_booked_early"/>
+                        <field name="ti_tally_removed"/>
+                    </group>
+                </group>
+                <field name="ti_source" invisible="1"/>
+                <field name="ti_tally_removed" invisible="1"/>
+                <field name="ti_booked_early" invisible="1"/>
+                <field name="ti_payment_ids" attrs="{'invisible': [('ti_payment_ids', '=', [])]}">
+                    <tree>
+                        <field name="date"/>
+                        <field name="kind"/>
+                        <field name="amount" sum="Paid"/>
+                        <field name="paid_from"/>
+                        <field name="reference"/>
+                        <field name="mode" optional="show"/>
+                        <field name="tally_voucher_no"/>
+                        <field name="currency_id" invisible="1"/>
+                    </tree>
+                </field>
+            </field>
+        </field>
+    </record>
+
+    <record id="ti_purchase_bill_search_tally" model="ir.ui.view">
+        <field name="name">ti.purchase.bill.search.tally</field>
+        <field name="model">ti.purchase.bill</field>
+        <field name="inherit_id" ref="ti_purchase_followup.ti_purchase_bill_search"/>
+        <field name="arch" type="xml">
+            <filter name="unpaid" position="attributes">
+                <attribute name="domain">[('state', 'in', ('unpaid', 'partial'))]</attribute>
+            </filter>
+            <filter name="paid" position="after">
+                <filter name="partial" string="Part paid" domain="[('state', '=', 'partial')]"/>
+                <filter name="removed" string="Removed in Tally" domain="[('state', '=', 'removed')]"/>
+                <separator/>
+                <filter name="from_tally" string="From Tally" domain="[('ti_source', '=', 'tally')]"/>
+                <filter name="typed" string="Typed in Odoo" domain="[('ti_source', '=', 'typed')]"/>
+                <filter name="booked_early" string="Booked before approval" domain="[('ti_booked_early', '=', True)]"/>
+            </filter>
+            <field name="name" position="after">
+                <field name="ti_payment_ref"/>
+            </field>
+        </field>
+    </record>
+
+    <!-- The order's Bills (Tally) tab: bills from Tally are read-only there -->
+    <record id="purchase_order_form_tally" model="ir.ui.view">
+        <field name="name">purchase.order.form.ti.tally</field>
+        <field name="model">purchase.order</field>
+        <field name="inherit_id" ref="ti_purchase_followup.purchase_order_form_followup"/>
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='ti_bills']/field[1]/tree" position="attributes">
+                <attribute name="decoration-muted">ti_tally_removed</attribute>
+            </xpath>
+            <xpath expr="//page[@name='ti_bills']/field[1]/tree/field[@name='name']" position="attributes">
+                <attribute name="attrs">{'readonly': [('ti_source', '=', 'tally')]}</attribute>
+            </xpath>
+            <xpath expr="//page[@name='ti_bills']/field[1]/tree/field[@name='bill_date']" position="attributes">
+                <attribute name="attrs">{'readonly': [('ti_source', '=', 'tally')]}</attribute>
+            </xpath>
+            <xpath expr="//page[@name='ti_bills']/field[1]/tree/field[@name='amount']" position="attributes">
+                <attribute name="attrs">{'readonly': [('ti_source', '=', 'tally')]}</attribute>
+            </xpath>
+            <xpath expr="//page[@name='ti_bills']/field[1]/tree/field[@name='paid_date']" position="attributes">
+                <attribute name="attrs">{'readonly': [('ti_source', '=', 'tally')]}</attribute>
+            </xpath>
+            <xpath expr="//page[@name='ti_bills']/field[1]/tree/field[@name='paid_date']" position="after">
+                <field name="ti_paid_amount" optional="show"/>
+                <field name="ti_paid_from" optional="show"/>
+                <field name="ti_payment_ref" optional="hide"/>
+                <field name="state" optional="show" widget="badge"/>
+                <field name="ti_source" optional="show"/>
+                <field name="ti_tally_removed" invisible="1"/>
+            </xpath>
+            <xpath expr="//page[@name='ti_bills']/field[2]/tree/field[@name='paid_date']" position="after">
+                <field name="ti_paid_amount" optional="show"/>
+                <field name="state" optional="show" widget="badge"/>
+                <field name="ti_source" optional="show"/>
+            </xpath>
+            <xpath expr="//page[@name='ti_bills']/group" position="before">
+                <field name="ti_tally_voucher_ids" readonly="1" groups="ti_tally_connector.group_tally_user"
+                       attrs="{'invisible': [('ti_tally_voucher_ids', '=', [])]}">
+                    <tree decoration-muted="state in ('skipped', 'removed')">
+                        <field name="date"/>
+                        <field name="base_type"/>
+                        <field name="number"/>
+                        <field name="amount"/>
+                        <field name="state" widget="badge"/>
+                        <field name="message"/>
+                        <field name="currency_id" invisible="1"/>
+                    </tree>
+                </field>
+            </xpath>
+        </field>
+    </record>
+</odoo>

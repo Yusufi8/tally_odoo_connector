@@ -1,0 +1,17 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_ti_tally_connection_user,ti.tally.connection user,model_ti_tally_connection,group_tally_user,1,0,0,0
+access_ti_tally_connection_manager,ti.tally.connection manager,model_ti_tally_connection,group_tally_manager,1,1,1,1
+access_ti_tally_connection_link,ti.tally.connection link,model_ti_tally_connection,group_tally_link,1,0,0,0
+access_ti_tally_job_user,ti.tally.job user,model_ti_tally_job,group_tally_user,1,0,0,0
+access_ti_tally_job_manager,ti.tally.job manager,model_ti_tally_job,group_tally_manager,1,1,1,1
+access_ti_tally_voucher_user,ti.tally.voucher user,model_ti_tally_voucher,group_tally_user,1,1,0,0
+access_ti_tally_voucher_manager,ti.tally.voucher manager,model_ti_tally_voucher,group_tally_manager,1,1,1,1
+access_ti_tally_voucher_purchase,ti.tally.voucher purchase,model_ti_tally_voucher,purchase.group_purchase_user,1,0,0,0
+access_ti_tally_ledger_user,ti.tally.ledger user,model_ti_tally_ledger,group_tally_user,1,1,0,0
+access_ti_tally_ledger_manager,ti.tally.ledger manager,model_ti_tally_ledger,group_tally_manager,1,1,1,1
+access_ti_tally_master_user,ti.tally.master user,model_ti_tally_master,group_tally_user,1,0,0,0
+access_ti_tally_master_manager,ti.tally.master manager,model_ti_tally_master,group_tally_manager,1,1,1,1
+access_ti_purchase_bill_payment_purchase,ti.purchase.bill.payment purchase,model_ti_purchase_bill_payment,purchase.group_purchase_user,1,0,0,0
+access_ti_purchase_bill_payment_billing,ti.purchase.bill.payment billing,model_ti_purchase_bill_payment,account.group_account_invoice,1,0,0,0
+access_ti_purchase_bill_payment_tally,ti.purchase.bill.payment tally,model_ti_purchase_bill_payment,group_tally_user,1,0,0,0
+access_ti_purchase_bill_payment_manager,ti.purchase.bill.payment manager,model_ti_purchase_bill_payment,group_tally_manager,1,1,1,1

@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="ti_tally_job_tree" model="ir.ui.view">
+        <field name="name">ti.tally.job.tree</field>
+        <field name="model">ti.tally.job</field>
+        <field name="arch" type="xml">
+            <tree string="Requests to Tally" create="0" decoration-danger="state == 'failed'"
+                  decoration-muted="state == 'done'">
+                <field name="create_date" string="Asked"/>
+                <field name="name"/>
+                <field name="state" widget="badge" decoration-success="state == 'done'"
+                       decoration-info="state in ('pending', 'sent')" decoration-danger="state == 'failed'"/>
+                <field name="result"/>
+                <field name="error" optional="show"/>
+                <field name="attempts" optional="hide"/>
+                <field name="seconds" optional="hide"/>
+                <field name="reply_size" optional="hide"/>
+                <field name="done_at" optional="hide"/>
+                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="ti_tally_job_form" model="ir.ui.view">
+        <field name="name">ti.tally.job.form</field>
+        <field name="model">ti.tally.job</field>
+        <field name="arch" type="xml">
+            <form string="Request to Tally" create="0" edit="0">
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="name"/>
+                            <field name="kind"/>
+                            <field name="state"/>
+                            <field name="result"/>
+                            <field name="error"/>
+                        </group>
+                        <group>
+                            <field name="create_date" string="Asked"/>
+                            <field name="sent_at"/>
+                            <field name="done_at"/>
+                            <field name="attempts"/>
+                            <field name="seconds"/>
+                            <field name="reply_size"/>
+                        </group>
+                    </group>
+                    <field name="request_xml" groups="base.group_no_one"/>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="ti_tally_job_search" model="ir.ui.view">
+        <field name="name">ti.tally.job.search</field>
+        <field name="model">ti.tally.job</field>
+        <field name="arch" type="xml">
+            <search string="Requests to Tally">
+                <field name="name"/>
+                <filter name="failed" string="Failed" domain="[('state', '=', 'failed')]"/>
+                <filter name="open" string="Waiting or with Tally" domain="[('state', 'in', ('pending', 'sent'))]"/>
+                <filter name="today" string="Today"
+                        domain="[('create_date', '&gt;=', context_today().strftime('%Y-%m-%d'))]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_ti_tally_jobs" model="ir.actions.act_window">
+        <field name="name">Requests to Tally</field>
+        <field name="res_model">ti.tally.job</field>
+        <field name="view_mode">tree,form</field>
+    </record>
+</odoo>

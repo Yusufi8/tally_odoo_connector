@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="ti_tally_voucher_tree" model="ir.ui.view">
+        <field name="name">ti.tally.voucher.tree</field>
+        <field name="model">ti.tally.voucher</field>
+        <field name="arch" type="xml">
+            <tree string="From Tally" create="0" delete="0" decoration-muted="state in ('skipped', 'removed')"
+                  decoration-warning="state == 'to_match'" decoration-danger="state == 'error'">
+                <field name="date"/>
+                <field name="base_type"/>
+                <field name="type_name" optional="hide"/>
+                <field name="number"/>
+                <field name="party_name"/>
+                <field name="reference" optional="show"/>
+                <field name="order_refs" optional="show"/>
+                <field name="amount" sum="Total"/>
+                <field name="purchase_id" optional="show"/>
+                <field name="state" widget="badge" decoration-success="state == 'applied'"
+                       decoration-warning="state == 'to_match'" decoration-danger="state == 'error'"/>
+                <field name="message"/>
+                <field name="currency_id" invisible="1"/>
+                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="ti_tally_voucher_form" model="ir.ui.view">
+        <field name="name">ti.tally.voucher.form</field>
+        <field name="model">ti.tally.voucher</field>
+        <field name="arch" type="xml">
+            <form string="Voucher from Tally" create="0" delete="0">
+                <header>
+                    <button name="action_use_suggestion" type="object" string="Record on the suggested order"
+                            class="btn-primary" attrs="{'invisible': ['|', ('state', '!=', 'to_match'),
+                                                                     ('suggested_purchase_id', '=', False)]}"/>
+                    <button name="action_record_again" type="object" string="Record with my choice"
+                            attrs="{'invisible': [('state', 'not in', ('to_match', 'skipped', 'error'))]}"/>
+                    <button name="action_not_for_odoo" type="object" string="Not for Odoo"
+                            attrs="{'invisible': [('state', '!=', 'to_match')]}"/>
+                    <field name="state" widget="statusbar" statusbar_visible="applied,to_match"/>
+                </header>
+                <sheet>
+                    <div class="alert alert-warning" role="alert" attrs="{'invisible': [('state', '!=', 'to_match')]}">
+                        <field name="message" nolabel="1" readonly="1"/>
+                        <div>Choose the order (a bill) or the bill (a payment) below, or link the vendor under
+                            Tally > Vendors and Customers, then press "Record with my choice".</div>
+                    </div>
+                    <div class="oe_title">
+                        <h1><field name="name" readonly="1"/></h1>
+                    </div>
+                    <group>
+                        <group string="In Tally">
+                            <field name="base_type" readonly="1"/>
+                            <field name="type_name" readonly="1"/>
+                            <field name="number" readonly="1"/>
+                            <field name="date" readonly="1"/>
+                            <field name="party_name" readonly="1"/>
+                            <field name="reference" readonly="1" attrs="{'invisible': [('base_type', '!=', 'purchase')]}"/>
+                            <field name="reference_date" readonly="1" attrs="{'invisible': [('base_type', '!=', 'purchase')]}"/>
+                            <field name="amount" readonly="1"/>
+                            <field name="order_refs" readonly="1"/>
+                            <field name="bank_ledger" readonly="1" attrs="{'invisible': [('base_type', '!=', 'payment')]}"/>
+                            <field name="instrument" readonly="1" attrs="{'invisible': [('base_type', '!=', 'payment')]}"/>
+                            <field name="instrument_date" readonly="1" attrs="{'invisible': [('base_type', '!=', 'payment')]}"/>
+                            <field name="transaction_type" readonly="1" attrs="{'invisible': [('base_type', '!=', 'payment')]}"/>
+                            <field name="currency_id" invisible="1"/>
+                            <field name="company_id" invisible="1"/>
+                        </group>
+                        <group string="In Odoo">
+                            <field name="message" readonly="1" attrs="{'invisible': [('state', '=', 'to_match')]}"/>
+                            <field name="ledger_id" readonly="1"/>
+                            <field name="partner_id" readonly="1"/>
+                            <field name="purchase_id" readonly="1"/>
+                            <field name="bill_id" readonly="1" attrs="{'invisible': [('base_type', '!=', 'purchase')]}"/>
+                            <field name="suggested_purchase_id" readonly="1"
+                                   attrs="{'invisible': [('suggested_purchase_id', '=', False)]}"/>
+                            <field name="manual_purchase_id" options="{'no_create': True}"
+                                   attrs="{'invisible': [('base_type', '!=', 'purchase')]}"/>
+                            <field name="unmatched_amount" readonly="1"
+                                   attrs="{'invisible': [('unmatched_amount', '=', 0)]}"/>
+                            <field name="manual_bill_id" options="{'no_create': True}"
+                                   attrs="{'invisible': [('base_type', 'not in', ('payment', 'debit_note'))]}"/>
+                        </group>
+                    </group>
+                    <field name="narration" readonly="1" placeholder="Narration"/>
+                    <field name="payment_line_ids" readonly="1"
+                           attrs="{'invisible': [('base_type', 'not in', ('payment', 'debit_note'))]}">
+                        <tree>
+                            <field name="bill_id"/>
+                            <field name="purchase_id"/>
+                            <field name="kind"/>
+                            <field name="amount" sum="Placed"/>
+                            <field name="currency_id" invisible="1"/>
+                        </tree>
+                    </field>
+                    <group groups="base.group_no_one">
+                        <field name="guid" readonly="1"/>
+                        <field name="alter_id" readonly="1"/>
+                        <field name="master_id" readonly="1"/>
+                    </group>
+                </sheet>
+                <div class="oe_chatter">
+                    <field name="activity_ids"/>
+                    <field name="message_ids"/>
+                </div>
+            </form>
+        </field>
+    </record>
+
+    <record id="ti_tally_voucher_search" model="ir.ui.view">
+        <field name="name">ti.tally.voucher.search</field>
+        <field name="model">ti.tally.voucher</field>
+        <field name="arch" type="xml">
+            <search string="From Tally">
+                <field name="number"/>
+                <field name="party_name"/>
+                <field name="reference"/>
+                <field name="order_refs"/>
+                <field name="purchase_id"/>
+                <filter name="to_match" string="To match" domain="[('state', '=', 'to_match')]"/>
+                <filter name="applied" string="Recorded in Odoo" domain="[('state', '=', 'applied')]"/>
+                <filter name="removed" string="Removed in Tally" domain="[('state', '=', 'removed')]"/>
+                <filter name="skipped" string="Not for Odoo" domain="[('state', '=', 'skipped')]"/>
+                <filter name="error" string="Errors" domain="[('state', '=', 'error')]"/>
+                <separator/>
+                <filter name="bills" string="Bills" domain="[('base_type', '=', 'purchase')]"/>
+                <filter name="payments" string="Payments" domain="[('base_type', '=', 'payment')]"/>
+                <filter name="debit_notes" string="Debit notes" domain="[('base_type', '=', 'debit_note')]"/>
+                <separator/>
+                <filter name="date" string="Date" date="date"/>
+                <group expand="0" string="Group By">
+                    <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
+                    <filter name="group_kind" string="Kind" context="{'group_by': 'base_type'}"/>
+                    <filter name="group_party" string="Party" context="{'group_by': 'party_name'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_ti_tally_vouchers" model="ir.actions.act_window">
+        <field name="name">From Tally</field>
+        <field name="res_model">ti.tally.voucher</field>
+        <field name="view_mode">tree,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Nothing read from Tally yet</p>
+            <p>Purchase bills, payments and debit notes booked in Tally appear here within minutes, each with what
+                Odoo did with it.</p>
+        </field>
+    </record>
+
+    <record id="action_ti_tally_to_match" model="ir.actions.act_window">
+        <field name="name">To Match</field>
+        <field name="res_model">ti.tally.voucher</field>
+        <field name="view_mode">tree,form</field>
+        <field name="context">{'search_default_to_match': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Every bill and payment from Tally found its place</p>
+        </field>
+    </record>
+</odoo>
