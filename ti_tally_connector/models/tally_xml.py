@@ -456,11 +456,11 @@ ORDER_TYPES = ('Purchase Order', 'Receipt Note')
 HINTS = {
     'bad order number': 'In Tally: F11 Features > Inventory > Enable purchase order processing and Use tracking '
                         'numbers (Delivery/Receipt Notes) = Yes, and the voucher types Purchase Order and Receipt '
-                        'Note active.',
+                        'Note active. (Tally also says this when an order\'s Reference is not its Order No.)',
     'does not exist': 'The ledger, item or unit is missing in Tally: Odoo sends it first; check the names in '
                       'Tally > Match Lists.',
-    'gave no reason': 'Usually a feature that is off in Tally: F11 Features > Inventory > Enable purchase order '
-                      'processing and Use tracking numbers = Yes.',
+    'gave no reason': 'Tally drops an order line without a due date, or an order while F11 Features > Inventory > '
+                      'Enable purchase order processing is off.',
 }
 
 
@@ -517,9 +517,13 @@ def _qty(value, unit):
 def order_voucher_xml(vtype, date, number, party, lines, purchase_ledger, godown, order_no, narration='',
                       reference='', due_date=None, tracking=None, action='Create', tag_number=None, tag_date=None):
     """A Purchase Order or a Receipt Note in invoice view: the party credited, the items debited through the purchase
-    ledger, each line's batch on the godown carrying the order number (Tally's order tracking).
-    lines: [{'item', 'unit', 'qty', 'rate', 'amount'}] with amounts before tax.
+    ledger, each line's batch on the godown carrying the order number (Tally's order tracking) and its due date.
+    lines: [{'item', 'unit', 'qty', 'rate', 'amount', 'due'}] with amounts before tax; 'due' defaults to due_date.
+    TallyPrime 7.2 (11 Dec 2026): a Purchase Order's Reference must be the order number on its lines ("Bad Order
+    Number in Voucher!" otherwise) and every line needs a due date (refused without a reason otherwise).
     action Alter or Cancel: the voucher is found by tag_date + vtype + its Voucher Number (tag_number)."""
+    if vtype == 'Purchase Order':
+        reference = order_no
     total = round(sum(l['amount'] for l in lines), 2)
     if action == 'Create':
         head = '<VOUCHER VCHTYPE="%s" ACTION="Create" OBJVIEW="Invoice Voucher View">' % esc(vtype)
@@ -544,8 +548,9 @@ def order_voucher_xml(vtype, date, number, party, lines, purchase_ledger, godown
         batch = ['<BATCHALLOCATIONS.LIST><GODOWNNAME>%s</GODOWNNAME><BATCHNAME>Primary Batch</BATCHNAME>' % esc(godown)]
         if order_no:
             batch.append('<ORDERNO>%s</ORDERNO>' % esc(order_no))
-        if due_date:
-            batch.append('<ORDERDUEDATE P="%s">%s</ORDERDUEDATE>' % (due_date.strftime('%-d-%b-%Y'), tally_date(due_date)))
+        due = line.get('due') or due_date
+        if due:
+            batch.append('<ORDERDUEDATE P="%s">%s</ORDERDUEDATE>' % (due.strftime('%-d-%b-%Y'), tally_date(due)))
         if tracking:
             batch.append('<TRACKINGNUMBER>%s</TRACKINGNUMBER>' % esc(tracking))
         batch.append('<AMOUNT>-%.2f</AMOUNT><ACTUALQTY>%s</ACTUALQTY><BILLEDQTY>%s</BILLEDQTY></BATCHALLOCATIONS.LIST>'

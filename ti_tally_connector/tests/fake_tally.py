@@ -46,6 +46,8 @@ class FakeTally:
         self.items = {}              # (company, name) -> base unit
         self.accounts = set()        # (company, name) of other ledgers (Purchases, banks)
         self.orders_on = True        # F11 purchase order processing (off: "Bad Order Number in Voucher!")
+        self.manual_numbers = False  # voucher numbering of orders: automatic ignores an imported number
+        self.educational = False     # Educational mode: dates and order due dates on the 1st, 2nd or 31st only
         self.imports = []            # what was imported: (kind, name, action)
 
     # ------------------------------------------------------------------
@@ -131,12 +133,12 @@ class FakeTally:
         return (company, name) in self.ledgers or (company, name) in self.accounts
 
     @staticmethod
-    def _response(created=0, altered=0, last_vch=0, error='', cancelled=0):
+    def _response(created=0, altered=0, last_vch=0, error='', cancelled=0, exceptions=0):
         return ('<RESPONSE>%s<CREATED>%s</CREATED><ALTERED>%s</ALTERED><DELETED>0</DELETED><LASTVCHID>%s</LASTVCHID>'
                 '<LASTMID>0</LASTMID><COMBINED>0</COMBINED><IGNORED>0</IGNORED><ERRORS>0</ERRORS><CANCELLED>%s</CANCELLED>'
                 '<EXCEPTIONS>%s</EXCEPTIONS></RESPONSE>') % (
             '<LINEERROR>%s</LINEERROR>' % _e(error) if error else '', created, altered, last_vch, cancelled,
-            1 if error else 0)
+            1 if error or exceptions else 0)
 
     def _import(self, root):
         """Tally's "Import Data", as TallyPrime 7.2 answers it (11 Dec 2026)."""
@@ -168,6 +170,8 @@ class FakeTally:
                 self.items[(company, name)] = unit
             elif tag == 'VOUCHER':
                 result = self._import_voucher(company, el)
+                if result is None:      # dropped without a reason, as TallyPrime 7.2 does
+                    return self._response(exceptions=1)
                 if isinstance(result, str):
                     return self._response(error=result)
                 kind, voucher = result
@@ -192,6 +196,20 @@ class FakeTally:
         action = el.get('ACTION') or 'Create'
         if vtype in ('Purchase Order', 'Receipt Note') and not self.orders_on:
             return 'Bad Order Number in Voucher!'
+        if self.educational:
+            days = [el.findtext('DATE') or ''] + [b.findtext('ORDERDUEDATE') or '' for b in el.iter('BATCHALLOCATIONS.LIST')]
+            if any(d.strip() and d.strip()[-2:] not in ('01', '02', '31') for d in days):
+                return None
+        if vtype == 'Purchase Order' and action in ('Create', 'Alter'):
+            # TallyPrime 7.2, 11 Dec 2026: the Reference is the order number of every line, and every line has a
+            # due date (else the order is dropped with "1 exception" and no reason)
+            reference = (el.findtext('REFERENCE') or '').strip()
+            for inv in el.findall('ALLINVENTORYENTRIES.LIST'):
+                batch = inv.find('BATCHALLOCATIONS.LIST')
+                if batch is None or (batch.findtext('ORDERNO') or '').strip() != reference or not reference:
+                    return 'Bad Order Number in Voucher!'
+                if not (batch.findtext('ORDERDUEDATE') or '').strip():
+                    return None
         if action in ('Alter', 'Cancel'):
             number = el.get('TAGVALUE')
             found = [v for v in self.vouchers.values() if v['company'] == company and v['type'] == vtype
@@ -218,6 +236,8 @@ class FakeTally:
                 if not self._ledger_known(company, ledger):
                     return "Ledger '%s' does not exist!" % ledger
         number = (el.findtext('VOUCHERNUMBER') or '').strip()
+        if vtype in ('Purchase Order', 'Receipt Note') and not self.manual_numbers:
+            number = ''
         if not number:
             number = 'TIPL/%07d/26-27' % (sum(1 for v in self.vouchers.values() if v['type'] == vtype) + 1) \
                 if vtype == 'Purchase Order' else str(sum(1 for v in self.vouchers.values() if v['type'] == vtype) + 1)
@@ -237,6 +257,7 @@ class FakeTally:
                           'qty': (inv.findtext('ACTUALQTY') or '').strip(),
                           'amount': abs(float(inv.findtext('AMOUNT') or 0)),
                           'order_no': (batch.findtext('ORDERNO') or '').strip() if batch is not None else '',
+                          'due': (batch.findtext('ORDERDUEDATE') or '').strip() if batch is not None else '',
                           'tracking': (batch.findtext('TRACKINGNUMBER') or '').strip() if batch is not None else ''})
         return lines
 

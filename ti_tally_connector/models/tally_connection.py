@@ -91,8 +91,9 @@ class TiTallyConnection(models.Model):
     godown = fields.Char(string='Godown in Tally', default='Main Location')
     vendor_group = fields.Char(string='Group for New Vendors', default='Sundry Creditors')
     edu_first_day = fields.Boolean(string='Educational Tally: Date Vouchers on the 1st',
-                                   help='TallyPrime in Educational mode takes vouchers dated the 1st, 2nd or 31st only: '
-                                        'for a test Tally, send every voucher dated the 1st of its month.')
+                                   help='TallyPrime in Educational mode takes vouchers and order due dates on the '
+                                        '1st, 2nd or 31st only: for a test Tally, send every voucher and due date '
+                                        'on the 1st of its month.')
     outbox_ids = fields.One2many('ti.tally.outbox', 'connection_id')
     outbox_waiting_count = fields.Integer(compute='_compute_outbox_counts')
     outbox_refused_count = fields.Integer(compute='_compute_outbox_counts')

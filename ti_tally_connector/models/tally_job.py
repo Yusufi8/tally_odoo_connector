@@ -229,9 +229,11 @@ class TiTallyJob(models.Model):
         el = found[0]
         number, guid = tx.text(el, 'VOUCHERNUMBER'), tx.text(el, 'GUID')
         record = outbox._ti_record()
-        self.env['ti.tally.link'].sudo()._ti_set(conn, outbox.kind, record, tally_name=number, tally_guid=guid,
-                                                 tally_master_id=tx.to_int(tx.text(el, 'MASTERID')),
-                                                 tally_date=tx.to_date(tx.text(el, 'DATE')))
+        values = {'tally_name': number, 'tally_guid': guid, 'tally_master_id': tx.to_int(tx.text(el, 'MASTERID')),
+                  'tally_date': tx.to_date(tx.text(el, 'DATE'))}
+        if outbox.kind == 'purchase_order':
+            values['tally_order_no'] = outbox.order_no or number
+        self.env['ti.tally.link'].sudo()._ti_set(conn, outbox.kind, record, **values)
         outbox.tally_name = number
         if outbox.kind == 'purchase_order' and number and not record.partner_ref:
             record.with_context(ti_tally_import=True).partner_ref = number

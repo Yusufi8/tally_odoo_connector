@@ -44,6 +44,9 @@ class TiTallyLink(models.Model):
     res_model = fields.Char(required=True, index=True)
     res_id = fields.Integer(required=True, index=True)
     tally_name = fields.Char(string='Name or No. in Tally')
+    tally_order_no = fields.Char(string='Order No. in Tally',
+                                 help='A Purchase Order\'s Order No. as sent (its TIPL number, else its P number): '
+                                      'Tally numbers the voucher itself, and the Receipt Notes quote this number.')
     tally_guid = fields.Char(string='Tally ID')
     tally_master_id = fields.Integer(string='Tally Master No.')
     tally_date = fields.Date(string='Date in Tally')
@@ -96,6 +99,7 @@ class TiTallyOutbox(models.Model):
     approved_on = fields.Datetime(string='Approved On', readonly=True)
     done_on = fields.Datetime(string='In Tally Since', readonly=True)
     tally_name = fields.Char(string='Name or No. in Tally', readonly=True)
+    order_no = fields.Char(string='Order No. in Tally', readonly=True)
     request_xml = fields.Text(string='Sent', readonly=True)
 
     def _ti_record(self):
@@ -163,6 +167,13 @@ class TiTallyOutbox(models.Model):
             day = day.replace(day=1)
         return day
 
+    def _ti_due_date(self, value, default):
+        """An order line's due date; Educational Tally refuses due dates on other days too (11 Dec 2026)."""
+        day = fields.Date.to_date(value) or default
+        if self.connection_id.edu_first_day:
+            day = day.replace(day=1)
+        return day
+
     def _ti_build(self):
         self.ensure_one()
         conn, record = self.connection_id, self._ti_record()
@@ -207,17 +218,20 @@ class TiTallyOutbox(models.Model):
         for line in po.order_line.filtered(lambda l: not l.display_type and l.product_id and l.product_qty):
             lines.append({'item': conn._ti_item_name(line.product_id), 'unit': conn._ti_unit_name(line.product_uom),
                           'qty': line.product_qty, 'rate': round(line.price_subtotal / line.product_qty, 2),
-                          'amount': round(line.price_subtotal, 2)})
+                          'amount': round(line.price_subtotal, 2),
+                          'due': self._ti_due_date(line.date_planned or po.date_planned, date)})
+        # Tally numbers the voucher itself (it ignores an imported number unless numbering is manual); the order is
+        # known by its Order No.: the TIPL number, else the P number, kept as first sent
+        order_no = (link.tally_order_no if link else False) or po.partner_ref or po.name
         number = (link.tally_name if link else False) or po.partner_ref or ''
+        self.order_no = order_no
         action = {'create': 'Create', 'alter': 'Alter', 'cancel': 'Cancel'}[self.action]
         if action != 'Create' and not link:
             raise UserError(_('%s is not in Tally yet.', po.name))
-        # no due date: with one, TallyPrime 7.2 hides its reason for a refusal ("1 exception", no line error)
-        due = None
         return tx.import_envelope(conn.tally_company, 'Vouchers', tx.order_voucher_xml(
             'Purchase Order', date, number, conn._ti_ledger_name(po.partner_id.commercial_partner_id), lines,
-            conn.purchase_ledger, conn.godown, order_no=number, narration=_('Odoo %s', po.name), reference=po.name,
-            due_date=due, action=action, tag_number=link.tally_name if link else None,
+            conn.purchase_ledger, conn.godown, order_no=order_no, narration=_('Odoo %s', po.name),
+            due_date=date, action=action, tag_number=link.tally_name if link else None,
             tag_date=link.tally_date if link else None))
 
     def _ti_build_receipt_note(self, picking):
@@ -226,19 +240,22 @@ class TiTallyOutbox(models.Model):
         po_link = self.env['ti.tally.link']._ti_get(conn, 'purchase_order', po)
         if not po_link:
             raise UserError(_('%s is not in Tally yet.', po.name))
+        date = self._ti_voucher_date(picking.date_done)
         lines = []
         for move in picking.move_ids.filtered(lambda m: m.state == 'done' and m.quantity_done and m.purchase_line_id):
             pol = move.purchase_line_id
             qty = move.product_uom._compute_quantity(move.quantity_done, pol.product_uom)
             rate = round(pol.price_subtotal / pol.product_qty, 2) if pol.product_qty else 0.0
             lines.append({'item': conn._ti_item_name(move.product_id), 'unit': conn._ti_unit_name(pol.product_uom),
-                          'qty': qty, 'rate': rate, 'amount': round(rate * qty, 2)})
-        date = self._ti_voucher_date(picking.date_done)
+                          'qty': qty, 'rate': rate, 'amount': round(rate * qty, 2),
+                          'due': self._ti_due_date(pol.date_planned or po.date_planned, date)})
+        order_no = po_link.tally_order_no or po_link.tally_name
+        self.order_no = order_no
         return tx.import_envelope(conn.tally_company, 'Vouchers', tx.order_voucher_xml(
             'Receipt Note', date, picking.name, conn._ti_ledger_name(po.partner_id.commercial_partner_id), lines,
-            conn.purchase_ledger, conn.godown, order_no=po_link.tally_name, narration=_('Odoo %(r)s for %(po)s',
-                                                                                         r=picking.name, po=po.name),
-            reference=po_link.tally_name, tracking=picking.name))
+            conn.purchase_ledger, conn.godown, order_no=order_no, narration=_('Odoo %(r)s for %(po)s',
+                                                                              r=picking.name, po=po.name),
+            reference=picking.name, due_date=date, tracking=picking.name))
 
     # ------------------------------------------------------------------
     # Tally's answer

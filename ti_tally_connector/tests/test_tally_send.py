@@ -89,6 +89,7 @@ class TestTallySend(TransactionCase):
 
     # ------------------------------------------------------------------
     def test_01_order_waits_for_accounts_then_goes(self):
+        self.fake.manual_numbers = True     # numbering set to manual in Tally: the TIPL number is the voucher's
         po = self._order(lines=((self.pipe, 10.0, 100.0), (self.bolt, 5.0, 20.0)))
         entries = self._entries(po)
         self.assertEqual(sorted(entries.mapped('kind')), ['ledger', 'purchase_order', 'stock_item'],
@@ -106,6 +107,8 @@ class TestTallySend(TransactionCase):
                          ('TIPL/9800001/26-27', 'TI Send Agency & Co', 1100.0))
         self.assertEqual([(l['item'], l['qty'], l['order_no']) for l in voucher['lines']],
                          [('TI Send Pipe', '10 Nos', 'TIPL/9800001/26-27'), ('[TSB-1] TI Send Bolt', '5 Nos', 'TIPL/9800001/26-27')])
+        self.assertEqual(voucher['reference'], 'TIPL/9800001/26-27', 'Tally: the Reference is the lines\' order number')
+        self.assertTrue(all(l['due'] for l in voucher['lines']), 'Tally drops an order line without a due date')
         self.assertEqual((po.ti_tally_status, po.ti_tally_number), ('In Tally', 'TIPL/9800001/26-27'))
         ledger = self.env['ti.tally.ledger'].search([('connection_id', '=', self.conn.id), ('name', '=', 'TI Send Agency & Co')])
         self.assertEqual((ledger.partner_id, ledger.match_method, ledger.match_state), (self.vendor, 'sent', 'linked'))
@@ -117,7 +120,22 @@ class TestTallySend(TransactionCase):
         self.conn.approve_before_send = False
         po = self._order(ref=False)
         self.assertEqual(po.partner_ref, 'TIPL/0000001/26-27', 'Tally numbered it; the number came back to Odoo')
-        self.assertEqual(po.ti_tally_number, 'TIPL/0000001/26-27')
+        voucher = self._tally_voucher('Purchase Order')[0]
+        self.assertEqual((voucher['number'], voucher['reference']), ('TIPL/0000001/26-27', po.name),
+                         'its Order No. in Tally is the P number')
+        self.assertEqual(po.ti_tally_number, 'TIPL/0000001/26-27 (Order No. %s)' % po.name)
+        po.order_line[0].product_qty = 12.0
+        self.assertEqual((voucher['amount'], voucher['reference'], len(self._tally_voucher('Purchase Order'))),
+                         (1200.0, po.name, 1), 'a change keeps the Order No. it was sent with, not the new TIPL number')
+
+    def test_02b_tally_numbers_an_order_with_tipl(self):
+        """Automatic numbering in Tally ignores the TIPL number Odoo sends: the order keeps it as its Order No."""
+        self.conn.approve_before_send = False
+        po = self._order(ref='TIPL/9800021/26-27')
+        voucher = self._tally_voucher('Purchase Order')[0]
+        self.assertEqual((voucher['number'], voucher['reference']), ('TIPL/0000001/26-27', 'TIPL/9800021/26-27'))
+        self.assertEqual(po.partner_ref, 'TIPL/9800021/26-27', 'the order\'s own number is not overwritten')
+        self.assertEqual(po.ti_tally_number, 'TIPL/0000001/26-27 (Order No. TIPL/9800021/26-27)')
 
     def test_03_receipt_note_follows_its_order(self):
         self.conn.approve_before_send = False
@@ -126,9 +144,10 @@ class TestTallySend(TransactionCase):
         note = self._entries(po).filtered(lambda e: e.kind == 'receipt_note')
         self.assertEqual(note.state, 'done', note.error)
         voucher = self._tally_voucher('Receipt Note')[0]
-        self.assertEqual(voucher['number'], picking.name)
+        self.assertEqual(voucher['reference'], picking.name)
         self.assertEqual([(l['qty'], l['order_no'], l['tracking']) for l in voucher['lines']],
-                         [('4 Nos', 'TIPL/9800003/26-27', picking.name)], 'against the order, trackable by the bill')
+                         [('4 Nos', 'TIPL/9800003/26-27', picking.name)],
+                         'against the order\'s Order No. (not Tally\'s voucher number), trackable by the bill')
 
     def test_04_refused_with_reason_then_sent_again(self):
         self.conn.write({'approve_before_send': False, 'purchase_ledger': 'Purchase GST 18%'})
@@ -193,7 +212,35 @@ class TestTallySend(TransactionCase):
         self.conn.write({'approve_before_send': False, 'enabled_db': 'another_database'})
         po = self._order(ref='TIPL/9800010/26-27')
         self.assertFalse(self._entries(po), 'a copy of the database never sends')
+        po.order_line.date_planned = fields.Datetime.now().replace(day=9) + timedelta(days=31)
         self.conn.write({'enabled_db': self.env.cr.dbname, 'edu_first_day': True})
+        self.fake.educational = True
         po.action_ti_send_to_tally()
         voucher = self._tally_voucher('Purchase Order')[0]
         self.assertEqual(voucher['date'], self.today.replace(day=1), 'Educational Tally: dated the 1st')
+        self.assertTrue(voucher['lines'][0]['due'].endswith('01'), 'and due on the 1st (else dropped without a reason)')
+
+    def test_11_tally_order_rules(self):
+        """TallyPrime 7.2's two silent rules for an order, as the fake Tally keeps them (11 Dec 2026)."""
+        from odoo.addons.ti_tally_connector.models import tally_xml as tx
+        self.fake.add_ledger(COMPANY, 'TI Send Agency & Co')
+        self.fake.add_item(COMPANY, 'TI Send Pipe', self.nos.name)
+        line = {'item': 'TI Send Pipe', 'unit': self.nos.name, 'qty': 2.0, 'rate': 5.0, 'amount': 10.0}
+
+        def send(**kw):
+            xml = tx.import_envelope(COMPANY, 'Vouchers', tx.order_voucher_xml(
+                'Purchase Order', self.today, '', 'TI Send Agency & Co', [dict(line, **kw.pop('line', {}))],
+                'Purchases', 'Main Location', **kw))
+            reply = self.fake.handle(xml)
+            return tx.read_import_result(tx.parse_reply(reply)), reply
+
+        result, _reply = send(order_no='P-1', due_date=self.today)
+        self.assertEqual(result['created'], 1)
+        result, reply = send(order_no='P-2')
+        self.assertEqual((result['created'], result['exceptions']), (0, 1))
+        self.assertNotIn('LINEERROR', reply, 'no due date: dropped without a reason')
+        xml = tx.order_voucher_xml('Purchase Order', self.today, '', 'X', [dict(line, due=self.today)], 'Purchases',
+                                   'Main Location', order_no='P-3', reference='P00999')
+        self.assertIn('<REFERENCE>P-3</REFERENCE>', xml, 'an order\'s Reference is always its order number')
+        self.assertEqual(tx.hint_for('Tally did not save it (0 errors, 1 exceptions) and gave no reason.')[:22],
+                         'Tally drops an order l')

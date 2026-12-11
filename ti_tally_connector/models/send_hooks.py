@@ -26,6 +26,8 @@ class PurchaseOrderToTally(models.Model):
             entry = Outbox.search([('kind', '=', 'purchase_order'), ('res_model', '=', 'purchase.order'),
                                    ('res_id', '=', po.id)], limit=1, order='id desc')
             po.ti_tally_number = link.tally_name or False
+            if link.tally_order_no and link.tally_name and link.tally_order_no != link.tally_name:
+                po.ti_tally_number = _('%(no)s (Order No. %(order)s)', no=link.tally_name, order=link.tally_order_no)
             if entry and entry.state != 'done':
                 po.ti_tally_status = labels[entry.state] + (': %s' % entry.error if entry.error else '')
             elif link:

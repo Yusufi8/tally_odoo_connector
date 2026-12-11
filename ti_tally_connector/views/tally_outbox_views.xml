@@ -19,6 +19,7 @@
                 <field name="state" widget="badge" decoration-warning="state == 'waiting'" decoration-info="state in ('ready', 'sent')"
                        decoration-success="state == 'done'" decoration-danger="state == 'refused'"/>
                 <field name="tally_name" optional="show"/>
+                <field name="order_no" optional="hide"/>
                 <field name="error" optional="show"/>
                 <field name="approved_by" optional="hide"/>
                 <field name="company_id" groups="base.group_multi_company" optional="hide"/>
@@ -56,6 +57,7 @@
                         </group>
                         <group>
                             <field name="tally_name"/>
+                            <field name="order_no" attrs="{'invisible': [('order_no', '=', False)]}"/>
                             <field name="approved_by"/>
                             <field name="approved_on"/>
                             <field name="done_on"/>
@@ -116,7 +118,7 @@
             </xpath>
             <xpath expr="//field[@name='partner_ref']" position="after">
                 <field name="ti_tally_status" attrs="{'invisible': [('ti_tally_status', '=', False)]}"/>
-                <field name="ti_tally_number" invisible="1"/>
+                <field name="ti_tally_number" attrs="{'invisible': [('ti_tally_number', '=', False)]}"/>
             </xpath>
         </field>
     </record>
